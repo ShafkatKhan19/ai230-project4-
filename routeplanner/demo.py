@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import threading
 import time
 import webbrowser
@@ -194,6 +195,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class DemoServer(ThreadingHTTPServer):
+    # On Windows, SO_REUSEADDR lets two programs share a port, so a busy port
+    # would not be noticed. Leave it off there so we move on to the next port.
+    allow_reuse_address = os.name != "nt"
+
     def handle_error(self, request, client_address):
         # a browser closing a connection early is normal; don't print a traceback
         import sys
