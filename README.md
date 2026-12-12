@@ -27,12 +27,13 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
+python -m routeplanner demo                                  # live demo in the browser (Ctrl+C to stop)
 python -m routeplanner info                                  # map statistics
 python -m routeplanner path --seed 1                         # Dijkstra vs A* on one trip
 python -m routeplanner plan --deliveries 12 --seed 5         # compare all methods
 python -m routeplanner plan --deliveries 40 --map route.png  # bigger route, saves a map
 python -m routeplanner plan --stops-file data/sample_stops.csv   # your own addresses (name,lat,lon)
-python -m pytest -q                                          # 97 tests
+python -m pytest -q                                          # 114 tests
 python bench/run_benchmarks.py                               # all report experiments (about 30 s)
 python bench/tune_annealing.py                               # how the annealing schedule was picked
 ```
@@ -52,6 +53,25 @@ anneal          6719.8       67.24            0.00%
 heldkarp        6719.8       28.65            0.00%
 ```
 
+## Live demo
+
+```bash
+python -m routeplanner demo
+```
+
+This starts a small web page on your own computer (http://127.0.0.1:8000,
+standard library only, no internet needed) and opens it in the browser. It
+draws the Helsinki road network. Click the map to add delivery stops (click
+a stop to remove it), or press **Random stops** or **Sample stops**, then
+press **Plan route**. The page animates the quick nearest-neighbor route in
+orange along the real roads, then the improved route in green, and says how
+much shorter it is. Up to 12 stops the improved route is Held-Karp's exact
+answer; with more it is the best heuristic. Options: `--port 8080`,
+`--no-browser`. Press Ctrl+C in the terminal to stop it.
+
+The terminal commands above show the same thing as text, if a browser
+isn't available.
+
 Methods for `--methods`: `nearest`, `2opt`, `oropt` (2-opt plus Or-opt),
 `anneal` (simulated annealing), `heldkarp` (exact, up to 15 deliveries),
 `brute` (exact, up to 9 deliveries).
@@ -65,13 +85,15 @@ routeplanner/
   tsp.py             Held-Karp, brute force, nearest neighbor, 2-opt, Or-opt, annealing
   planner.py         pipeline: stops -> distance matrix -> stop order -> full route
   cli.py             command-line interface
+  demo.py            live demo: local web server (standard library only)
+  demo_page.html     the demo page: draws the map and animates the routes
   plotting.py        route map (matplotlib)
 tests/               pytest suite
 bench/               benchmark script (everything in results/) and the annealing tuning run
 results/             CSV tables, plots and summary.md from the last benchmark run
 data/                the road graph as CSV (nodes and edges)
 tools/               one-time script that built data/ from raw OpenStreetMap
-docs/                technical report and slides
+docs/                technical report, slides (make_slides.py builds them) and defense notes
 ```
 
 ## Data

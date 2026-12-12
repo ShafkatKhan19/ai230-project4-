@@ -35,8 +35,8 @@ The main findings:
    the average gap under 3%. Simulated annealing found the exact optimum on
    319 of 320 test instances (the other was 0.3% off) in about 70 ms.
 
-Everything is in a Git repository with a 97-test suite, a command-line demo,
-a benchmark script that regenerates every result in Section 6, and the
+Everything is in a Git repository with a 114-test suite, a command-line and
+browser demo, a benchmark script that regenerates every result in Section 6, and the
 small tuning script behind the annealing settings.
 
 # 2. Problem and requirements
@@ -380,7 +380,7 @@ would stay the same.
 
 # 8. Testing
 
-The test suite (`tests/`, 97 tests, `python -m pytest`) checks:
+The test suite (`tests/`, 114 tests, `python -m pytest`) checks:
 
 * Dijkstra against Bellman-Ford and Floyd-Warshall on random graphs,
 * A* against Dijkstra on 50 real trips, and that A* settles fewer nodes,
@@ -396,7 +396,9 @@ The test suite (`tests/`, 97 tests, `python -m pytest`) checks:
 * that no road segment is shorter than the straight line between its ends
   (the condition A* needs),
 * the map loader, the SCC filter and the command-line interface,
-  including planning from a file of your own stop coordinates.
+  including planning from a file of your own stop coordinates,
+* the live demo's planning function and its local web server, including
+  that bad input is rejected.
 
 # 9. How to run
 

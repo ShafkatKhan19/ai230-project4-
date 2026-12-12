@@ -16,9 +16,49 @@ here because of one-way streets, and I showed that directly."
 
 # 2. 2-minute demo script
 
-Open a terminal in the repo folder first (`cd ai230-project4`). On Windows
-use `python`, on a Mac `python3` may be needed. Run each command once the
-night before so nothing is slow the first time.
+Before class, open a Command Prompt in the project folder, activate the venv
+(`.venv\Scripts\activate`), run `git pull`, and start the demo once to check
+it opens. On a Mac `python3` may be needed instead of `python`.
+
+## Live demo in the browser (use this one)
+
+```
+python -m routeplanner demo
+```
+
+The browser opens the map by itself at http://127.0.0.1:8000. If it
+doesn't, type that address in. If port 8000 is busy, the terminal prints
+the address it used instead. Keep the terminal window open while you
+present: closing it stops the page. Press Ctrl+C in it when you're done.
+
+**Step 1. The sample stops (40 s).** Press **Sample stops**, then **Plan
+route**. The orange quick guess drives along the roads first, then the
+green improved route draws over it. Expected: "Improved route is 19%
+shorter: 3.3 km vs 4.0 km" and "Checked exactly with Held-Karp: no shorter
+order exists." Say: "The depot is Central Station and the stops are seven
+landmarks, each snapped to the nearest road. The quick guess always drives
+to the closest stop next. Fixing the order saves 19%, and Held-Karp proves
+there's no shorter order."
+
+**Step 2. Your own stops (30 s).** Click a few places on the map to add
+stops (click a stop to remove it), then **Plan route** again. Say: "Any
+stops work. The route always follows real roads and one-way streets."
+
+**Step 3. A bigger job (40 s).** Set the number next to Random stops to 20,
+press **Random stops**, then **Plan route**. Say: "With 20 stops there are
+about 2.4 quintillion orders, so the demo no longer checks them all. It uses
+the best heuristic instead." Open "Every method on these stops" to show
+nearest neighbor, 2-opt, Or-opt and annealing side by side. The stops are
+random, so the numbers change every time.
+
+**Step 4. Tests (10 s, optional).** In a second Command Prompt (the first
+one is running the demo): `python -m pytest -q`. 114 tests pass in a couple
+of seconds.
+
+## Backup: the same demo in the terminal
+
+Use this if the browser page won't open. Run each command once the night
+before so nothing is slow the first time.
 
 **Step 1. The map (10 s).**
 
@@ -71,8 +111,8 @@ python -m pytest -q
 ```
 
 Expected: no Held-Karp column at 40 stops (too big); Or-opt and annealing
-both 11,250.8 m versus 13,798.6 m for greedy. 97 tests pass in under a
-second. Say: "At 40 stops exact is out of reach, so I can only compare the
+both 11,250.8 m versus 13,798.6 m for greedy. 114 tests pass in a couple
+of seconds. Say: "At 40 stops exact is out of reach, so I can only compare the
 heuristics with each other. The tests check Dijkstra against Bellman-Ford
 and Floyd-Warshall, and Held-Karp against brute force."
 
@@ -220,11 +260,21 @@ every algorithm stays the same. It's in the limitations.
 refuses them. Bellman-Ford would still work, and it detects negative
 cycles. Road lengths can't be negative anyway.
 
-**How did you test it?** 97 tests: Dijkstra against Bellman-Ford and
+**How did you test it?** 114 tests: Dijkstra against Bellman-Ford and
 Floyd-Warshall on random graphs, A* against Dijkstra on real trips,
 Held-Karp against brute force, every 2-opt and Or-opt move price against
 recomputing the full tour, and that every planned route only uses real
 roads in the legal direction.
+
+**How does the live demo work?** `routeplanner/demo.py` is a small web
+server from Python's standard library (no Flask), running only on your own
+laptop. The page draws the roads from the same CSV files the planner uses,
+so it needs no internet. When you press Plan route, the page sends the stop
+numbers to the server, which runs the same planner code as the terminal:
+Dijkstra from every stop for the distance matrix, nearest neighbor for the
+quick guess, then 2-opt, Or-opt and annealing, plus Held-Karp up to 12
+stops. It sends back both routes as lists of road points, and the page
+animates them.
 
 **What was AI-assisted?** Say exactly what the report's section 10 says,
 in your own words. The code, tests, benchmarks, report and slides were
@@ -259,4 +309,4 @@ capacity, a bigger map, and a faster language for the inner loops.
 | mean gap, 6 to 13 stops | greedy 15 to 19%, 2-opt 5 to 10% (11 stops: 10.4%), Or-opt under 3%, annealing about 0% |
 | annealing | optimal 319 of 320, about 70 ms |
 | one-way effect | 2-opt 9.1% real vs 0.3% symmetric |
-| tests | 97 |
+| tests | 114 |
