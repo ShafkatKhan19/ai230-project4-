@@ -6,6 +6,7 @@ import matplotlib
 
 matplotlib.use("Agg")            # write files, no window needed
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import MaxNLocator  # noqa: E402
 
 
 def plot_route(g, plan, out_path, title=""):
@@ -30,6 +31,7 @@ def plot_route(g, plan, out_path, title=""):
             ax.annotate(str(rank), (g.lon[node], g.lat[node]), xytext=(4, 4),
                         textcoords="offset points", fontsize=8)
     ax.set_title(title)
+    ax.xaxis.set_major_locator(MaxNLocator(5))
     ax.set_xlabel("longitude")
     ax.set_ylabel("latitude")
     ax.set_aspect(1 / 0.5)   # at 60 degrees north, one degree of longitude is about half a degree of latitude
