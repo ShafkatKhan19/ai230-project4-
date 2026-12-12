@@ -147,6 +147,12 @@ def exp_all_pairs(g, sizes, grid_sides):
             assert all(abs(a - b) < 1e-6 for a, b in zip(d, fw[s]))
         t_dij = time.perf_counter() - t0
         rows.append((sub.num_nodes, sub.num_edges, round(t_fw, 3), round(t_dij, 3)))
+    # the whole map once, for the headline comparison in the report
+    _, t_fw = timed(floyd_warshall, g)
+    t0 = time.perf_counter()
+    for s in range(g.num_nodes):
+        dijkstra(g, s)
+    rows.append((g.num_nodes, g.num_edges, round(t_fw, 3), round(time.perf_counter() - t0, 3)))
     write_csv("e2_all_pairs.csv", ["nodes", "edges", "floyd_warshall_s", "repeated_dijkstra_s"], rows)
 
     grid_rows = []
