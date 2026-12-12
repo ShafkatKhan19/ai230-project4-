@@ -1,0 +1,4 @@
+# The planner itself uses only the Python standard library (3.11+).
+matplotlib>=3.7   # maps and benchmark plots
+pytest>=7         # test suite
+# osmium is only needed to rebuild data/ from raw OpenStreetMap (tools/build_dataset.py)
