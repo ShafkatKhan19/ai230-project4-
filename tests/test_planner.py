@@ -58,3 +58,11 @@ def test_cli_info_and_path(capsys):
     main(["path", "--seed", "2"])
     out = capsys.readouterr().out
     assert "one-way segments" in out and "same answer: True" in out
+
+
+def test_cli_plan_from_stops_file(tmp_path, capsys):
+    f = tmp_path / "stops.csv"
+    f.write_text("name,lat,lon\nDepot,60.1710,24.9414\nA,60.1686,24.9417\nB,60.1675,24.9460\nC,60.1705,24.9480\n")
+    main(["plan", "--stops-file", str(f)])
+    out = capsys.readouterr().out
+    assert "3 deliveries" in out and "Depot ->" in out and out.strip().endswith("-> Depot")

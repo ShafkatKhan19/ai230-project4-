@@ -3,6 +3,7 @@
   python -m routeplanner info
   python -m routeplanner plan --deliveries 10 --seed 4
   python -m routeplanner plan --deliveries 40 --methods nearest 2opt anneal --map route.png
+  python -m routeplanner plan --stops-file data/sample_stops.csv
   python -m routeplanner path --seed 1          # Dijkstra vs A* on one random trip
 """
 
@@ -43,14 +44,43 @@ def cmd_path(args) -> None:
     print("  same answer:", abs(dist[t] - d_astar) < 1e-6)
 
 
+def read_stops_file(g, path):
+    """CSV with columns name,lat,lon; the first row is the depot. Each point
+    is snapped to its nearest road node."""
+    import csv
+    from .graph import haversine_m
+    stops, names = [], []
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            lat, lon = float(row["lat"]), float(row["lon"])
+            node = g.nearest_node(lat, lon)
+            snap = haversine_m(lat, lon, g.lat[node], g.lon[node])
+            if node in stops:
+                print(f"  note: {row['name']} snaps to the same road point as an earlier stop; skipped")
+                continue
+            if snap > 150:
+                print(f"  note: {row['name']} is {snap:.0f} m from the nearest mapped road")
+            stops.append(node)
+            names.append(row["name"])
+    if len(stops) < 2:
+        raise SystemExit("need a depot and at least one delivery")
+    return stops, names
+
+
 def cmd_plan(args) -> None:
     g = planner.load_helsinki()
-    stops = planner.random_stops(g, args.deliveries, args.seed)
+    names = None
+    if args.stops_file:
+        stops, names = read_stops_file(g, args.stops_file)
+        args.deliveries = len(stops) - 1
+    else:
+        stops = planner.random_stops(g, args.deliveries, args.seed)
     t0 = time.perf_counter()
     matrix = distance_matrix(g, stops)
     t_matrix = time.perf_counter() - t0
     k = len(stops)
-    print(f"Depot + {args.deliveries} deliveries on {g.num_nodes}-node road graph (seed {args.seed})")
+    source = f"from {args.stops_file}" if args.stops_file else f"seed {args.seed}"
+    print(f"Depot + {args.deliveries} deliveries on {g.num_nodes}-node road graph ({source})")
     print(f"Distance matrix: {k} Dijkstra runs, {1000 * t_matrix:.1f} ms\n")
 
     methods = args.methods
@@ -72,7 +102,8 @@ def cmd_plan(args) -> None:
 
     best = min(plans, key=lambda p: p.length_m)
     print(f"\nBest route ({best.method}), stop order:")
-    print("  depot -> " + " -> ".join(f"stop {i}" for i in best.order[1:]) + " -> depot")
+    label = (lambda i: names[i]) if names else (lambda i: "depot" if i == 0 else f"stop {i}")
+    print(f"  {label(0)} -> " + " -> ".join(label(i) for i in best.order[1:]) + f" -> {label(0)}")
 
     if args.map:
         from .plotting import plot_route
@@ -96,6 +127,7 @@ def main(argv=None) -> None:
     p.add_argument("--seed", type=int, default=4, help="random seed for picking stops")
     p.add_argument("--methods", nargs="+", choices=planner.METHODS,
                    help="which ordering algorithms to run")
+    p.add_argument("--stops-file", help="CSV of name,lat,lon (first row = depot) instead of random stops")
     p.add_argument("--map", help="save a PNG map of the best route (needs matplotlib)")
     p.set_defaults(func=cmd_plan)
 
