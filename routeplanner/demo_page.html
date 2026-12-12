@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delivery Route Planner: live demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #1f2a44; --muted: #5b6478; --line: #d9dde5; --bg: #f6f7f9;
+    --quick: #f08a24; --best: #12a05c; --depot: #1f2a44; --stop: #2f6fd6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  body { display: flex; }
+  #mapwrap { flex: 1; position: relative; min-width: 0; background: #fff; }
+  svg { width: 100%; height: 100vh; display: block; cursor: crosshair; user-select: none; }
+  #caption { position: absolute; left: 18px; top: 14px; right: 18px; pointer-events: none;
+             font-size: 26px; font-weight: 700; text-shadow: 0 0 6px #fff, 0 0 6px #fff, 0 0 6px #fff; }
+  #caption small { display: block; font-size: 18px; font-weight: 500; color: var(--muted); margin-top: 4px; }
+  aside { width: 400px; padding: 22px 24px; overflow-y: auto; height: 100vh; border-left: 1px solid var(--line); }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+  ol.how { padding-left: 22px; margin: 0 0 18px; font-size: 16px; line-height: 1.45; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  button, select { font: inherit; font-size: 16px; border-radius: 8px; border: 1px solid #c4cad6; background: #fff; padding: 9px 14px; cursor: pointer; }
+  button:hover { background: #eef1f6; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; font-size: 19px; padding: 12px 18px; width: 100%; }
+  button.primary:hover { background: #2c3a5c; }
+  button:disabled { opacity: .45; cursor: default; }
+  #count { font-size: 16px; color: var(--muted); margin: 6px 0 16px; }
+  #msg { color: #b42318; font-size: 15px; min-height: 20px; margin: 8px 0; }
+  #result { display: none; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 8px; }
+  #summary { font-size: 24px; font-weight: 700; line-height: 1.25; margin-bottom: 12px; }
+  .leg { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 6px 0; }
+  .leg label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .swatch { width: 34px; height: 7px; border-radius: 4px; flex: none; }
+  #note, #order { font-size: 15px; color: var(--muted); margin: 10px 0; line-height: 1.4; }
+  details { margin-top: 12px; font-size: 15px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  td.n, th.n { text-align: right; }
+  .foot { font-size: 13px; color: var(--muted); margin-top: 22px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div id="mapwrap">
+  <svg id="map" aria-label="Road map of central Helsinki">
+    <path id="roads" fill="none" stroke="#c3c9d4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="quickRoute" fill="none" stroke="var(--quick)" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="bestRoute" fill="none" stroke="var(--best)" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="van" style="display:none"><circle r="1"/></g>
+    <g id="markers"></g>
+  </svg>
+  <div id="caption">Loading the map...</div>
+</div>
+<aside>
+  <h1>Delivery Route Planner</h1>
+  <p class="sub">Live demo on the real road map of central Helsinki</p>
+  <ol class="how">
+    <li>The depot <b>D</b> is where the van starts and ends.</li>
+    <li>Click the map to add delivery stops. Click a stop to remove it.</li>
+    <li>Press <b>Plan route</b> and watch.</li>
+  </ol>
+  <div class="row">
+    <select id="nrand" title="How many random stops">
+      <option>5</option><option selected>8</option><option>10</option><option>12</option><option>20</option><option>30</option>
+    </select>
+    <button id="random">Random stops</button>
+    <button id="sample">Sample stops</button>
+    <button id="clear">Clear</button>
+  </div>
+  <div id="count"></div>
+  <button id="plan" class="primary">Plan route</button>
+  <div id="msg"></div>
+
+  <div id="result">
+    <div id="summary"></div>
+    <div class="leg"><label><input type="checkbox" id="showQuick" checked>
+      <span class="swatch" style="background:var(--quick)"></span><span id="quickText"></span></label></div>
+    <div class="leg"><label><input type="checkbox" id="showBest" checked>
+      <span class="swatch" style="background:var(--best)"></span><span id="bestText"></span></label></div>
+    <div id="note"></div>
+    <div id="order"></div>
+    <div class="row"><button id="replay">Replay animation</button></div>
+    <details>
+      <summary>Every method on these stops</summary>
+      <table id="methods"></table>
+    </details>
+  </div>
+  <div class="foot" id="foot"></div>
+</aside>
+
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("map");
+const caption = document.getElementById("caption");
+let M = null;          // map data from the server
+let X = [], Y = [];    // node positions in meters (x right, y down)
+let depot = null;      // node id
+let stops = [];        // delivery node ids, in the order they were placed
+let names = {};        // node id -> label (sample stops)
+let result = null;
+let anim = null;       // current animation frame id
+
+function setCaption(title, detail) {
+  caption.innerHTML = title + (detail ? "<small>" + detail + "</small>" : "");
+}
+function msg(t) { document.getElementById("msg").textContent = t || ""; }
+
+// ---------- map drawing ----------------------------------------------
+function project() {
+  const latMin = Math.min(...M.lat), latMax = Math.max(...M.lat);
+  const lonMin = Math.min(...M.lon);
+  const c = Math.cos((latMin + latMax) / 2 * Math.PI / 180);
+  X = M.lon.map(v => (v - lonMin) * c * 111320);
+  Y = M.lat.map(v => (latMax - v) * 110540);
+  const w = Math.max(...X), h = Math.max(...Y), pad = 60;
+  svg.setAttribute("viewBox", `${-pad} ${-pad - 90} ${w + 2 * pad} ${h + 2 * pad + 90}`);
+  let d = "";
+  for (const [u, v] of M.segments) d += `M${X[u].toFixed(1)} ${Y[u].toFixed(1)}L${X[v].toFixed(1)} ${Y[v].toFixed(1)}`;
+  document.getElementById("roads").setAttribute("d", d);
+}
+
+// meters per screen pixel, so sizes can be given in pixels
+function mpp() {
+  const vb = svg.viewBox.baseVal, r = svg.getBoundingClientRect();
+  return Math.max(vb.width / r.width, vb.height / r.height);
+}
+
+function styleSizes() {
+  const k = mpp();
+  document.getElementById("roads").setAttribute("stroke-width", 2.6 * k);
+  document.getElementById("quickRoute").setAttribute("stroke-width", 8 * k);
+  document.getElementById("bestRoute").setAttribute("stroke-width", 6 * k);
+  document.querySelector("#van circle").setAttribute("r", 9 * k);
+  drawMarkers();
+}
+
+function pathD(nodes) {
+  return nodes.map((n, i) => (i ? "L" : "M") + X[n].toFixed(1) + " " + Y[n].toFixed(1)).join("");
+}
+
+function drawMarkers() {
+  const g = document.getElementById("markers");
+  g.innerHTML = "";
+  const k = mpp();
+  const add = (node, label, isDepot) => {
+    const m = document.createElementNS(NS, "g");
+    m.setAttribute("transform", `translate(${X[node]},${Y[node]})`);
+    m.style.cursor = "pointer";
+    const r = (isDepot ? 17 : 15) * k;
+    const shape = document.createElementNS(NS, isDepot ? "rect" : "circle");
+    if (isDepot) {
+      shape.setAttribute("x", -r); shape.setAttribute("y", -r);
+      shape.setAttribute("width", 2 * r); shape.setAttribute("height", 2 * r);
+      shape.setAttribute("rx", 4 * k);
+    } else shape.setAttribute("r", r);
+    shape.setAttribute("fill", isDepot ? "#1f2a44" : "#2f6fd6");
+    shape.setAttribute("stroke", "#fff");
+    shape.setAttribute("stroke-width", 3 * k);
+    m.appendChild(shape);
+    const t = document.createElementNS(NS, "text");
+    t.textContent = label;
+    t.setAttribute("text-anchor", "middle");
+    t.setAttribute("dominant-baseline", "central");
+    t.setAttribute("fill", "#fff");
+    t.setAttribute("font-weight", "700");
+    t.setAttribute("font-size", (label.length > 1 ? 15 : 18) * k);
+    m.appendChild(t);
+    if (names[node]) {
+      const n = document.createElementNS(NS, "text");
+      n.textContent = names[node];
+      n.setAttribute("x", r + 6 * k);
+      n.setAttribute("dominant-baseline", "central");
+      n.setAttribute("font-size", 15 * k);
+      n.setAttribute("font-weight", "600");
+      n.setAttribute("fill", "#1f2a44");
+      n.setAttribute("stroke", "#fff");
+      n.setAttribute("stroke-width", 4 * k);
+      n.setAttribute("paint-order", "stroke");
+      m.appendChild(n);
+    }
+    m.addEventListener("click", ev => { ev.stopPropagation(); removeStop(node); });
+    g.appendChild(m);
+  };
+  stops.forEach((s, i) => add(s, String(i + 1), false));
+  if (depot !== null) add(depot, "D", true);
+}
+
+// ---------- editing the stops ---------------------------------------
+function nearestNode(px, py) {
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < X.length; i++) {
+    const d = (X[i] - px) ** 2 + (Y[i] - py) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+svg.addEventListener("click", ev => {
+  if (!M) return;
+  const pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const node = nearestNode(p.x, p.y);
+  if (depot === null) depot = node;
+  else if (node === depot || stops.includes(node)) return;
+  else if (stops.length + 1 >= M.max_stops) { msg(`The demo takes at most ${M.max_stops - 1} delivery stops.`); return; }
+  else stops.push(node);
+  changed();
+});
+
+function removeStop(node) {
+  if (node === depot) depot = null;
+  else stops = stops.filter(s => s !== node);
+  changed();
+}
+
+function changed() {
+  msg("");
+  clearRoutes();
+  drawMarkers();
+  const n = stops.length;
+  document.getElementById("count").textContent =
+    (depot === null ? "Click the map to place the depot. " : "") +
+    `${n} delivery stop${n === 1 ? "" : "s"}` +
+    (n + 1 > M.exact_max_stops ? " (too many to check every order, so heuristics only)" : "");
+  if (depot === null) setCaption("Click the map to place the depot", "The van starts and ends there");
+  else if (n === 0) setCaption("Click the map to add delivery stops", "Or press Random stops");
+  else setCaption(`${n} stop${n === 1 ? "" : "s"} placed`, "Press Plan route");
+}
+
+function clearRoutes() {
+  if (anim) cancelAnimationFrame(anim);
+  anim = null;
+  result = null;
+  for (const id of ["quickRoute", "bestRoute"]) {
+    const el = document.getElementById(id);
+    el.setAttribute("d", "");
+    el.style.opacity = 1;
+    el.style.display = "";
+  }
+  document.getElementById("van").style.display = "none";
+  document.getElementById("result").style.display = "none";
+}
+
+function randomStops() {
+  const want = +document.getElementById("nrand").value;
+  if (depot === null) depot = M.depot;
+  const minGap = 90;                     // meters, so markers don't sit on each other
+  const picked = [];
+  const far = n => [depot, ...picked].every(s => Math.hypot(X[s] - X[n], Y[s] - Y[n]) >= minGap);
+  for (let tries = 0; picked.length < want && tries < 20000; tries++) {
+    const n = Math.floor(Math.random() * X.length);
+    if (far(n)) picked.push(n);
+  }
+  stops = picked;
+  names = {};
+  changed();
+}
+
+async function loadSample() {
+  const r = await fetch("/api/sample");
+  const s = await r.json();
+  names = {};
+  s.stops.forEach((n, i) => names[n] = s.names[i]);
+  depot = s.stops[0];
+  stops = s.stops.slice(1);
+  changed();
+}
+
+// ---------- planning and animation ----------------------------------
+async function planRoute() {
+  if (depot === null || stops.length === 0) { msg("Place the depot and at least one stop first."); return; }
+  clearRoutes();
+  const btn = document.getElementById("plan");
+  btn.disabled = true;
+  setCaption("Planning...", "");
+  try {
+    const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ stops: [depot, ...stops] }) });
+    const data = await r.json();
+    if (!r.ok) { msg(data.error || "Planning failed"); setCaption("Could not plan this route", data.error); return; }
+    result = data;
+    showResult();
+    await play();
+  } catch (e) {
+    msg("Lost contact with the demo server. Is the terminal window still running?");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+const km = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
+
+function showResult() {
+  const R = result;
+  document.getElementById("summary").textContent = R.summary;
+  document.getElementById("quickText").textContent = `Quick guess: ${km(R.quick.length_m)}`;
+  document.getElementById("bestText").textContent =
+    `Improved${R.exact ? " (best possible)" : ""}: ${km(R.best.length_m)}`;
+  document.getElementById("note").textContent = R.note;
+  const label = i => i === 0 ? "D" : String(i);
+  document.getElementById("order").textContent =
+    "Visiting order: " + R.best.order.map(label).join(" → ") + " → D";
+  let rows = "<tr><th>method</th><th class='n'>length</th><th class='n'>time</th></tr>";
+  for (const m of R.methods)
+    rows += `<tr><td>${m.name}</td><td class='n'>${km(m.length_m)}</td><td class='n'>${m.ms} ms</td></tr>`;
+  document.getElementById("methods").innerHTML = rows;
+  for (const [box, id] of [["showQuick", "quickRoute"], ["showBest", "bestRoute"]]) {
+    document.getElementById(box).checked = true;
+    document.getElementById(id).style.display = "";
+  }
+}
+
+function draw(el, nodes, seconds) {
+  return new Promise(resolve => {
+    el.setAttribute("d", pathD(nodes));
+    const len = el.getTotalLength();
+    const van = document.getElementById("van");
+    van.querySelector("circle").setAttribute("fill", getComputedStyle(el).stroke);
+    van.style.display = "";
+    el.style.strokeDasharray = len;
+    el.style.strokeDashoffset = len;
+    const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / (seconds * 1000));
+      const e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;   // ease in and out
+      el.style.strokeDashoffset = len * (1 - e);
+      const p = el.getPointAtLength(len * e);
+      van.setAttribute("transform", `translate(${p.x},${p.y})`);
+      if (t < 1) anim = requestAnimationFrame(step);
+      else { el.style.strokeDasharray = ""; van.style.display = "none"; anim = null; resolve(); }
+    };
+    anim = requestAnimationFrame(step);
+  });
+}
+
+const wait = s => new Promise(r => setTimeout(r, s * 1000));
+
+async function play() {
+  const R = result, q = document.getElementById("quickRoute"), b = document.getElementById("bestRoute");
+  q.setAttribute("d", ""); b.setAttribute("d", "");
+  q.style.opacity = 1;
+  const dur = Math.min(6, 2.5 + R.quick.path.length / 120);
+  setCaption("Step 1: the quick guess", "Always drive to the closest stop not yet visited");
+  await draw(q, R.quick.path, dur);
+  if (result !== R) return;
+  setCaption(`Quick guess: ${km(R.quick.length_m)}`, "Now improve the order of the stops");
+  await wait(1);
+  if (result !== R) return;
+  q.style.opacity = .35;
+  setCaption("Step 2: fix the order", R.exact ? "Checking every possible order (Held-Karp)" : "Swapping and moving stops while the route gets shorter");
+  await draw(b, R.best.path, dur);
+  if (result !== R) return;
+  setCaption(R.summary, R.note);
+}
+
+// ---------- wiring --------------------------------------------------
+document.getElementById("plan").onclick = planRoute;
+document.getElementById("random").onclick = randomStops;
+document.getElementById("sample").onclick = loadSample;
+document.getElementById("clear").onclick = () => { stops = []; names = {}; changed(); };
+document.getElementById("replay").onclick = () => { if (result) play(); };
+document.getElementById("showQuick").onchange = e => document.getElementById("quickRoute").style.display = e.target.checked ? "" : "none";
+document.getElementById("showBest").onchange = e => document.getElementById("bestRoute").style.display = e.target.checked ? "" : "none";
+window.addEventListener("resize", () => { if (M) styleSizes(); });
+
+(async () => {
+  const r = await fetch("/api/map");
+  M = await r.json();
+  project();
+  depot = M.depot;
+  names = { [M.depot]: "Central Station" };
+  styleSizes();
+  changed();
+  document.getElementById("foot").textContent =
+    `${M.lat.length.toLocaleString()} road points and ${M.num_edges.toLocaleString()} one-direction road segments from OpenStreetMap. ` +
+    `Road distances come from Dijkstra's algorithm; one-way streets are respected.`;
+})();
+</script>
+</body>
+</html>

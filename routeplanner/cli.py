@@ -5,6 +5,7 @@
   python -m routeplanner plan --deliveries 40 --methods nearest 2opt anneal --map route.png
   python -m routeplanner plan --stops-file data/sample_stops.csv
   python -m routeplanner path --seed 1          # Dijkstra vs A* on one random trip
+  python -m routeplanner demo                   # live demo in the browser
 """
 
 from __future__ import annotations
@@ -111,6 +112,11 @@ def cmd_plan(args) -> None:
         print(f"Map saved to {args.map}")
 
 
+def cmd_demo(args) -> None:
+    from .demo import run
+    run(port=args.port, open_browser=not args.no_browser)
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="routeplanner",
                                      description="Delivery route planner on a real road network")
@@ -130,6 +136,11 @@ def main(argv=None) -> None:
     p.add_argument("--stops-file", help="CSV of name,lat,lon (first row = depot) instead of random stops")
     p.add_argument("--map", help="save a PNG map of the best route (needs matplotlib)")
     p.set_defaults(func=cmd_plan)
+
+    p = sub.add_parser("demo", help="live demo: plan routes on the map in your browser")
+    p.add_argument("--port", type=int, default=8000, help="port for the local web page (default 8000)")
+    p.add_argument("--no-browser", action="store_true", help="don't open the browser automatically")
+    p.set_defaults(func=cmd_demo)
 
     args = parser.parse_args(argv)
     if getattr(args, "deliveries", 1) < 1:
