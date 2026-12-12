@@ -105,7 +105,7 @@ s = slide("Shortest paths: Dijkstra vs A*", [
     "Dijkstra with a binary heap, O((V + E) log V); stops early once all target stops are settled",
     "A*: priority = distance so far + straight line to target; never overestimates, so still exact",
     "A* settles 62% fewer nodes but is only 25% faster: each step computes a haversine (trig)",
-    "Bellman-Ford 17× slower; Floyd-Warshall 3.4 s vs 0.55 s for V Dijkstra runs on the full map",
+    "Bellman-Ford 16× slower; Floyd-Warshall 3.4 s vs 0.55 s for V Dijkstra runs on the full map",
 ], image=RES / "e1_dijkstra_vs_astar.png", img_w=6.0, bullet_w=6.4, size=20,
     notes="500 random trips, both always agree. The operation count drops a lot more than the time does: that's "
           "the model-versus-machine gap from Project 1. For the distance matrix I use Dijkstra, not A*, because one "
@@ -117,20 +117,21 @@ slide("Why ordering the stops is NP-hard", [
     "Reduction from Hamiltonian Cycle: same vertices, D[i][j] = 1 if edge i → j exists, else 2",
     "Hamiltonian cycle exists ⇔ a tour of length ≤ n exists (only weight-1 edges fit)",
     "Works for directed graphs, and 1 and 2 satisfy the triangle inequality",
-    "So it stays NP-hard for exactly my kind of instance: asymmetric shortest-path distances",
+    "So it stays NP-hard for asymmetric shortest-path distances like mine",
 ], notes="A polynomial TSP algorithm would solve Hamiltonian Cycle in polynomial time, so P would equal NP. The two "
          "details matter: my matrix is asymmetric because of one-way streets, and it obeys the triangle inequality "
-         "because every entry is itself a shortest path. The reduction covers both.")
+         "because every entry is itself a shortest path. The reduction covers both. NP-hard is a worst-case statement: "
+         "it doesn't mean every Helsinki instance is hard, and small ones clearly aren't.")
 
 # 6 exact
 slide("Exact baseline: Held-Karp dynamic programming", [
     "best[S][j] = shortest path from depot through set S ending at j",
     "best[S][j] = min over i of best[S − {j}][i] + D[i][j]",
     "O(k² 2^k) time, O(k 2^k) memory; subsets as bitmasks",
-    "15 stops: 0.14 s. Brute force (k − 1)! at 10 stops: 0.22 s",
+    "15 stops: 0.14 s. Brute force (k − 1)! at 10 stops: 0.21 s",
     "Used as ground truth to measure the heuristics",
 ], image=RES / "e4_runtime.png", img_w=6.6, bullet_w=5.4, size=20,
-    notes="Still exponential, but at 13 stops it's about 1.2 million steps instead of 479 million tours. "
+    notes="Still exponential, but at 13 stops the inner loop runs about 590,000 times instead of checking 479 million tours. "
           "Extending the trend, 25 stops would need hundreds of millions of table entries.")
 
 # 7 heuristics
@@ -164,7 +165,7 @@ s = slide("The surprise: one-way streets break 2-opt", [
           "same algorithm, only the matrix changes. The average gap goes from 9.1% to 0.3%.")
 table(s, 1.5, 4.3, 10, [["matrix", "mean gap", "worst gap", "optimal"],
                         ["real (one-way streets)", "9.1%", "34.0%", "14 of 40"],
-                        ["symmetrized", "0.3%", "5.7%", "34 of 40"]], size=20)
+                        ["symmetrized", "0.3%", "5.7%", "35 of 40"]], size=20)
 
 # 10 demo
 slide("Live demo", [
@@ -172,7 +173,8 @@ slide("Live demo", [
     "python -m routeplanner path --seed 1",
     "python -m routeplanner plan --deliveries 12 --seed 5",
     "python -m routeplanner plan --deliveries 40 --map route.png",
-    "python -m pytest -q   (95 tests)",
+    "python -m routeplanner plan --stops-file data/sample_stops.csv",
+    "python -m pytest -q   (97 tests)",
 ], size=24, notes="Seed 5 with 12 deliveries is a good example: nearest neighbor and 2-opt are both 10% above optimal, "
                   "Or-opt is 2.4% above, and annealing matches Held-Karp exactly.")
 

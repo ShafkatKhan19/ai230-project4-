@@ -31,8 +31,10 @@ python -m routeplanner info                                  # map statistics
 python -m routeplanner path --seed 1                         # Dijkstra vs A* on one trip
 python -m routeplanner plan --deliveries 12 --seed 5         # compare all methods
 python -m routeplanner plan --deliveries 40 --map route.png  # bigger route, saves a map
-python -m pytest -q                                          # 95 tests
-python bench/run_benchmarks.py                               # all report experiments (a few minutes)
+python -m routeplanner plan --stops-file data/sample_stops.csv   # your own addresses (name,lat,lon)
+python -m pytest -q                                          # 97 tests
+python bench/run_benchmarks.py                               # all report experiments (about 30 s)
+python bench/tune_annealing.py                               # how the annealing schedule was picked
 ```
 
 Example:
@@ -40,14 +42,14 @@ Example:
 ```
 $ python -m routeplanner plan --deliveries 12 --seed 5
 Depot + 12 deliveries on 1288-node road graph (seed 5)
-Distance matrix: 13 Dijkstra runs, 7.3 ms
+Distance matrix: 13 Dijkstra runs, 6.9 ms
 
 method      length (m)   time (ms)   gap vs optimal
-nearest         7393.1        0.02           10.07%
-2opt            7393.1        0.03           10.07%
-oropt           6878.8        0.37            2.41%
-anneal          6716.9       68.25            0.00%
-heldkarp        6716.9       29.08            0.00%
+nearest         7396.2        0.02           10.07%
+2opt            7396.2        0.03           10.07%
+oropt           6881.7        0.37            2.41%
+anneal          6719.8       67.24            0.00%
+heldkarp        6719.8       28.65            0.00%
 ```
 
 Methods for `--methods`: `nearest`, `2opt`, `oropt` (2-opt plus Or-opt),
@@ -65,7 +67,7 @@ routeplanner/
   cli.py             command-line interface
   plotting.py        route map (matplotlib)
 tests/               pytest suite
-bench/               benchmark script that produces everything in results/
+bench/               benchmark script (everything in results/) and the annealing tuning run
 results/             CSV tables, plots and summary.md from the last benchmark run
 data/                the road graph as CSV (nodes and edges)
 tools/               one-time script that built data/ from raw OpenStreetMap
@@ -78,6 +80,11 @@ docs/                technical report and slides
 Helsinki OpenStreetMap extract that ships with the open-source pyrosm package
 (`pyrosm/data/Helsinki.osm.pbf`). Map data (c) OpenStreetMap contributors,
 available under the Open Database License. Only drivable road types are
-kept, one-way streets become single directed edges, and only the largest
+kept, one-way streets become single directed edges, segment lengths are
+rounded up to the centimeter (so no segment is shorter than the straight
+line between its ends, which A* relies on), and only the largest
 strongly connected component is kept so every stop can be reached from
 every other stop.
+
+`data/sample_stops.csv` lists a few central Helsinki landmarks with
+approximate coordinates, for the demo. The first row is the depot.

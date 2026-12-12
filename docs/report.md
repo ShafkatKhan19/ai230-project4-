@@ -35,8 +35,9 @@ The main findings:
    the average gap under 3%. Simulated annealing found the exact optimum on
    319 of 320 test instances (the other was 0.3% off) in about 70 ms.
 
-Everything is in a Git repository with a 95-test suite, a command-line demo
-and a benchmark script that regenerates every number in this report.
+Everything is in a Git repository with a 97-test suite, a command-line demo,
+a benchmark script that regenerates every result in Section 6, and the
+small tuning script behind the annealing settings.
 
 # 2. Problem and requirements
 
@@ -80,7 +81,9 @@ beyond the Python standard library. The script:
 * turns each road into directed edges, one direction only for one-way
   streets and roundabouts,
 * weights each edge by its length in meters (great-circle distance between
-  its endpoints),
+  its endpoints), rounded up to the centimeter. Rounding down could make a
+  segment a few millimeters shorter than the straight line between its
+  ends, and A* (Section 4.2) needs that never to happen,
 * keeps only the largest **strongly connected component**, found with
   Kosaraju's algorithm. Without this, some stops would be reachable but
   impossible to drive back from. It removed 154 of 1,442 nodes.
@@ -159,11 +162,20 @@ Karp's original NP-complete problems:
 The reduction takes O(n²) time, so a polynomial-time TSP algorithm would
 give a polynomial-time Hamiltonian Cycle algorithm, and P would equal NP.
 
-Two details make this reduction fit my instances exactly. My matrices are
-asymmetric (one-way streets), and the reduction works for directed graphs.
-My matrices also satisfy the triangle inequality, because every entry is a
-shortest-path distance. The weights 1 and 2 satisfy it too (1 + 1 ≥ 2), so
-the problem stays NP-hard even with that extra structure.
+Two details make the reduction fit the kind of input my planner takes. My
+matrices are asymmetric (one-way streets), and the reduction works for
+directed graphs. My matrices also satisfy the triangle inequality, because
+every entry is a shortest-path distance. The weights 1 and 2 satisfy it too
+(1 + 1 ≥ 2), so the problem stays NP-hard even with that extra structure.
+In fact the matrix built in the reduction is itself the shortest-path
+matrix of a directed graph (the complete graph with those weights), so
+"TSP on road-style shortest-path distances" is NP-hard in general.
+
+Two honest limits on this claim. First, NP-hardness is about the worst case
+over all inputs. It does not say every Helsinki instance is hard, and small
+ones clearly are not. Second, real road maps are close to planar. That does
+not make the problem easy: Hamiltonian Cycle is still NP-complete on planar
+directed graphs (Plesník, 1979).
 
 ## 5.2 Exact algorithms (small k only)
 
@@ -180,7 +192,8 @@ with best[{j}][j] = D[0][j], and the optimal tour is the minimum over j of
 best[all][j] + D[j][0]. The sets are stored as bitmasks. There are 2^(k−1)
 sets and k − 1 end stops, and each entry looks at up to k − 1 predecessors,
 so time is O(k² 2^k) and memory is O(k 2^k). It is still exponential, but at
-13 stops it does about 1.2 million steps instead of 479 million tours.
+13 stops the inner loop runs 2^12 × 12 × 12, about 590,000 times, instead
+of checking 479 million tours.
 
 I use Held-Karp as the ground truth for measuring the heuristics.
 
@@ -218,17 +231,19 @@ It starts from the Or-opt tour, keeps the best tour seen, and finishes with
 one more round of local search. The random generator is seeded, so results
 are reproducible.
 
-I picked the temperature schedule with a small tuning run on 15 instances
-of 12 stops. With the starting temperature at 5% of an average leg, the
-average gap was 2.7%; at 30%, 1.3%; at 100%, 0.0%. These tuning instances
-are different from the 320 test instances in Section 6.3.
+I picked the temperature schedule with a small tuning run
+(`bench/tune_annealing.py`) on 15 instances of 12 deliveries plus the
+depot. With 60,000 steps and the starting temperature at 5% of an average
+leg, the average gap was 2.7%; at 30%, 1.3%; at 100%, 0.0%. These tuning
+instances use different random seeds from the 320 test instances in
+Section 6.3, so the tuning does not leak into the results.
 
 # 6. Results
 
 All runs were on a cloud VM (Intel Xeon, 2.3 GHz, Python 3.13). The raw
 tables are in `results/` and come from `python bench/run_benchmarks.py`.
-Random choices are seeded, so the gaps and node counts reproduce exactly;
-times vary by machine.
+Random choices are seeded, so the gaps and node counts reproduce exactly.
+Times vary by machine, and by about 10% between runs on the same machine.
 
 ## 6.1 Dijkstra vs A* (500 random trips)
 
@@ -245,8 +260,8 @@ the machine we discussed in Project 1: the count of operations is not the
 whole cost. Each A* step computes a haversine distance, which uses several
 trigonometric functions and is much more expensive than an addition.
 
-A full single-source Dijkstra takes 0.42 ms. Bellman-Ford takes 7.3 ms on
-the same graph, about 17 times slower.
+A full single-source Dijkstra takes 0.44 ms. Bellman-Ford takes 7.2 ms on
+the same graph, about 16 times slower.
 
 ## 6.2 All-pairs and scaling
 
@@ -258,11 +273,13 @@ the same graph, about 17 times slower.
 On the full map, Floyd-Warshall is about 6 times slower, and the gap grows
 with size because it is cubic. The planner never needs all pairs anyway: it
 only needs the k × k matrix between stops, which takes 7 ms for 13 stops
-and 0.19 s for 160 stops.
+and 0.18 s for 160 stops.
 
-On synthetic street grids, one Dijkstra run went from 0.18 ms (400 nodes)
-to 17 ms (19,600 nodes): 49 times the nodes, 95 times the time. That is a
-little more than linear, which fits O((V + E) log V).
+On synthetic street grids, one Dijkstra run went from 0.9 ms (1,600 nodes)
+to 17.8 ms (19,600 nodes): about 12 times the nodes and 20 times the time.
+That is a little more than linear, which fits O((V + E) log V). (The
+smallest grid is left out of this ratio because at a fraction of a
+millisecond the timer noise is too large.)
 
 ![All-pairs comparison and Dijkstra scaling](../results/e2_all_pairs_and_scaling.png)
 
@@ -289,10 +306,10 @@ optimally. The full table for all sizes is in `results/summary.md`.
 
 | stops | Held-Karp | Brute force |
 |---|---|---|
-| 8 | 0.3 ms | 2.8 ms |
-| 10 | 2.1 ms | 219 ms |
-| 13 | 27 ms | not run |
-| 15 | 144 ms | not run |
+| 8 | 0.3 ms | 2.5 ms |
+| 10 | 2.0 ms | 211 ms |
+| 13 | 26 ms | not run |
+| 15 | 142 ms | not run |
 
 Held-Karp roughly doubles, and a bit more, with each added stop, as
 O(k² 2^k) predicts. Extending the trend, 20 stops would take several seconds
@@ -304,14 +321,15 @@ heuristic to the best tour any of them found:
 
 | stops | NN | NN + 2-opt | + Or-opt | Annealing | annealing time |
 |---|---|---|---|---|---|
-| 40 | +29.2% | +19.5% | +5.3% | best | 0.08 s |
-| 80 | +17.8% | +17.8% | +4.3% | best | 0.11 s |
+| 40 | +35.8% | +25.6% | +10.6% | best | 0.08 s |
+| 80 | +12.9% | +12.9% | best (tie) | best (tie) | 0.10 s |
 | 160 | +15.8% | +14.2% | best (tie) | best (tie) | 0.19 s |
 
 ![Exact vs heuristic running time](../results/e4_runtime.png)
 
 All heuristics finish in under 0.2 s even at 160 stops, which is about the
-same time it takes to build the distance matrix.
+same time it takes to build the distance matrix. At these sizes "best" only
+means best of the four; nothing here proves it is optimal.
 
 ## 6.5 Why 2-opt struggles: one-way streets
 
@@ -322,7 +340,7 @@ each pair gets the average of its two directions.
 | matrix | mean gap | worst gap | solved optimally |
 |---|---|---|---|
 | real (one-way streets) | 9.1% | 34.0% | 14 of 40 |
-| symmetrized | 0.3% | 5.7% | 34 of 40 |
+| symmetrized | 0.3% | 5.7% | 35 of 40 |
 
 Same stops, same algorithm, a thirty-fold difference in average gap. On the
 real map, reversing a segment that runs along one-way streets forces a
@@ -362,7 +380,7 @@ would stay the same.
 
 # 8. Testing
 
-The test suite (`tests/`, 95 tests, `python -m pytest`) checks:
+The test suite (`tests/`, 97 tests, `python -m pytest`) checks:
 
 * Dijkstra against Bellman-Ford and Floyd-Warshall on random graphs,
 * A* against Dijkstra on 50 real trips, and that A* settles fewer nodes,
@@ -375,7 +393,10 @@ The test suite (`tests/`, 95 tests, `python -m pytest`) checks:
 * that planned routes start and end at the depot, pass every stop, and use
   only roads that exist in their legal direction, with length equal to the
   sum of the segments driven,
-* the map loader, the SCC filter and the command-line interface.
+* that no road segment is shorter than the straight line between its ends
+  (the condition A* needs),
+* the map loader, the SCC filter and the command-line interface,
+  including planning from a file of your own stop coordinates.
 
 # 9. How to run
 
@@ -385,8 +406,10 @@ python -m routeplanner info
 python -m routeplanner path --seed 1
 python -m routeplanner plan --deliveries 12 --seed 5
 python -m routeplanner plan --deliveries 40 --map route.png
+python -m routeplanner plan --stops-file data/sample_stops.csv
 python -m pytest -q
 python bench/run_benchmarks.py
+python bench/tune_annealing.py
 ```
 
 # 10. Use of generative AI
@@ -404,6 +427,10 @@ the slides.
 changed or rewrote yourself, for example reading each module, running the
 tests and benchmarks, and any parts you rewrote.]
 
+It also chose the map data (after the New York sources could not be
+downloaded from its environment), suggested adding Or-opt when plain 2-opt
+underperformed, and ran the benchmarks.
+
 I can explain every part of the code and the analysis, and I am responsible
 for all of it.
 
@@ -415,6 +442,8 @@ for all of it.
 * M. Held, R. M. Karp. A dynamic programming approach to sequencing
   problems. 1962.
 * R. M. Karp. Reducibility among combinatorial problems. 1972.
+* J. Plesník. The NP-completeness of the Hamiltonian cycle problem in
+  planar digraphs with degree bound two. 1979.
 * G. A. Croes. A method for solving traveling-salesman problems. 1958
   (2-opt).
 * I. Or. Heuristic algorithms for the traveling salesman problem. PhD
