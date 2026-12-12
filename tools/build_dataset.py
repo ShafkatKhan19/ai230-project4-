@@ -13,6 +13,7 @@ Usage:
     python tools/build_dataset.py path/to/Helsinki.osm.pbf data/
 """
 
+import math
 import sys
 from pathlib import Path
 
@@ -73,14 +74,18 @@ def main(pbf: str, out_dir: str) -> None:
     g = RoadGraph()
     index = {}
     for osm_id, (lat, lon) in nodes.coords.items():
-        index[osm_id] = g.add_node(lat, lon, osm_id)
+        # round coordinates exactly as they will be written to the CSV
+        index[osm_id] = g.add_node(round(lat, 7), round(lon, 7), osm_id)
 
     for refs, direction in ways.ways:
         for a, b in zip(refs, refs[1:]):
             if a not in index or b not in index:
                 continue        # node outside the extract boundary
             u, v = index[a], index[b]
-            length = haversine_m(g.lat[u], g.lon[u], g.lat[v], g.lon[v])
+            # Round the length UP to the centimeter. The CSV keeps 2 decimals, and
+            # rounding down could make a segment a few millimeters shorter than the
+            # straight line between its ends, which would break A*'s guarantee.
+            length = math.ceil(haversine_m(g.lat[u], g.lon[u], g.lat[v], g.lon[v]) * 100) / 100
             if direction in (0, 1):
                 g.add_edge(u, v, length)
             if direction in (0, -1):

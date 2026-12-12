@@ -110,3 +110,12 @@ def test_distance_matrix_diagonal_and_triangle(helsinki):
             for m in range(k):
                 # shortest-path distances always satisfy the triangle inequality
                 assert D[i][j] <= D[i][m] + D[m][j] + 1e-6
+
+
+def test_straight_line_never_longer_than_a_road_segment(helsinki):
+    """A*'s estimate is only consistent if every road segment is at least as
+    long as the straight line between its ends. The dataset rounds lengths
+    up to the centimeter to keep this true."""
+    for u in range(helsinki.num_nodes):
+        for v, w in helsinki.adj[u]:
+            assert w >= helsinki.straight_line_m(u, v)
