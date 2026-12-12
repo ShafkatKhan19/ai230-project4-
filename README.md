@@ -1,0 +1,83 @@
+# AI 230 Project 4: Delivery Route Planner
+
+Capstone for AI 230 Introduction to Algorithms (Fall 2026, LIU Brooklyn).
+
+A courier leaves a depot, drops off parcels at a set of addresses, and comes
+back. This program finds a short route on a real road network.
+
+It has two layers:
+
+1. **Graph algorithms.** The street map of central Helsinki (OpenStreetMap)
+   is a directed weighted graph: 1,288 intersections, 1,949 road segments,
+   749 of them one-way. Dijkstra's algorithm (and A*) gives the road
+   distance between every pair of stops.
+2. **The hard subproblem.** Choosing the order of the stops is the Traveling
+   Salesman Problem, which is NP-hard. Exact Held-Karp dynamic programming
+   handles up to about 15 stops; beyond that the planner uses heuristics
+   (nearest neighbor, 2-opt, Or-opt, simulated annealing), and the
+   benchmarks measure how far they are from optimal.
+
+## Quick start
+
+Needs Python 3.11 or newer. The planner itself uses only the standard
+library; matplotlib is for maps and plots, pytest for the tests.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+python -m routeplanner info                                  # map statistics
+python -m routeplanner path --seed 1                         # Dijkstra vs A* on one trip
+python -m routeplanner plan --deliveries 12 --seed 5         # compare all methods
+python -m routeplanner plan --deliveries 40 --map route.png  # bigger route, saves a map
+python -m pytest -q                                          # 95 tests
+python bench/run_benchmarks.py                               # all report experiments (a few minutes)
+```
+
+Example:
+
+```
+$ python -m routeplanner plan --deliveries 12 --seed 5
+Depot + 12 deliveries on 1288-node road graph (seed 5)
+Distance matrix: 13 Dijkstra runs, 7.3 ms
+
+method      length (m)   time (ms)   gap vs optimal
+nearest         7393.1        0.02           10.07%
+2opt            7393.1        0.03           10.07%
+oropt           6878.8        0.37            2.41%
+anneal          6716.9       68.25            0.00%
+heldkarp        6716.9       29.08            0.00%
+```
+
+Methods for `--methods`: `nearest`, `2opt`, `oropt` (2-opt plus Or-opt),
+`anneal` (simulated annealing), `heldkarp` (exact, up to 15 deliveries),
+`brute` (exact, up to 9 deliveries).
+
+## Layout
+
+```
+routeplanner/
+  graph.py           RoadGraph (adjacency list), haversine, Kosaraju SCC
+  shortest_paths.py  Dijkstra, A*, Bellman-Ford, Floyd-Warshall, distance matrix
+  tsp.py             Held-Karp, brute force, nearest neighbor, 2-opt, Or-opt, annealing
+  planner.py         pipeline: stops -> distance matrix -> stop order -> full route
+  cli.py             command-line interface
+  plotting.py        route map (matplotlib)
+tests/               pytest suite
+bench/               benchmark script that produces everything in results/
+results/             CSV tables, plots and summary.md from the last benchmark run
+data/                the road graph as CSV (nodes and edges)
+tools/               one-time script that built data/ from raw OpenStreetMap
+docs/                technical report and slides
+```
+
+## Data
+
+`data/helsinki_*.csv` was built by `tools/build_dataset.py` from the central
+Helsinki OpenStreetMap extract that ships with the open-source pyrosm package
+(`pyrosm/data/Helsinki.osm.pbf`). Map data (c) OpenStreetMap contributors,
+available under the Open Database License. Only drivable road types are
+kept, one-way streets become single directed edges, and only the largest
+strongly connected component is kept so every stop can be reached from
+every other stop.
