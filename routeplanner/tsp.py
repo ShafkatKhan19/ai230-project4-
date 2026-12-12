@@ -77,8 +77,9 @@ def held_karp(D: list[list[float]]) -> tuple[list[int], float]:
 
     There are 2^(k-1) subsets and k-1 end stops, and each entry looks at up to
     k-1 predecessors, so time is O(k^2 * 2^k) and memory is O(k * 2^k).
-    Exponential, but far better than k! : for k = 13, about 1.2 million steps
-    instead of 479 million tours.
+    Exponential, but far better than k! : for k = 13 the inner loop runs
+    2^12 * 12 * 12, about 590,000 times, instead of trying 12! = 479 million
+    tours.
 
     Implementation note: the loop below fills the table "forward" (from each
     best[S][j], try extending to a stop t not in S). That computes exactly the
