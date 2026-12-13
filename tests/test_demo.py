@@ -66,15 +66,19 @@ def server():
     srv.server_close()
 
 
+# talk to the local server directly, even if the computer has a proxy configured
+_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+
+
 def _get(url):
-    with urllib.request.urlopen(url, timeout=10) as r:
+    with _open(url, timeout=10) as r:
         return r.status, r.headers.get("Content-Type"), r.read()
 
 
 def _post(url, body: bytes):
     req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with _open(req, timeout=20) as r:
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read())
