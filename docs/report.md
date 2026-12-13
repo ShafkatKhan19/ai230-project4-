@@ -380,7 +380,7 @@ would stay the same.
 
 # 8. Testing
 
-The test suite (`tests/`, 120 tests, `python -m pytest`) checks:
+The test suite (`tests/`, 123 tests, `python -m pytest`) checks:
 
 * Dijkstra against Bellman-Ford and Floyd-Warshall on random graphs,
 * A* against Dijkstra on 50 real trips, and that A* settles fewer nodes,
@@ -397,7 +397,7 @@ The test suite (`tests/`, 120 tests, `python -m pytest`) checks:
   (the condition A* needs),
 * the map loader, the SCC filter and the command-line interface,
   including planning from a file of your own stop coordinates,
-* the live demo's planning function and its local web server, including
+* the live demo's planning function, its local web server and its page (which must load nothing from the internet), including
   that bad input is rejected.
 
 # 9. How to run

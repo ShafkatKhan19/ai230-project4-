@@ -31,9 +31,14 @@ doesn't, type that address in. If port 8000 is busy, the terminal prints
 the address it used instead. Keep the terminal window open while you
 present: closing it stops the page. Press Ctrl+C in it when you're done.
 
-**Step 1. The sample stops (40 s).** Press **Sample stops**, then **Plan
-route**. The orange quick guess drives along the roads first, then the
-green improved route draws over it. Expected: "Improved route is 19%
+The sidebar has three numbered steps (choose the stops, plan the route,
+compare the routes), so you can point at each one as you go.
+
+**Step 1. The sample stops (40 s).** Press **Sample stops**; the map zooms
+to the stops. Then press **Plan route**. The orange quick guess drives along
+the roads first, then the green improved route draws over it, and the green
+badges show the order the van visits the stops. The panel on the right shows
+"19% shorter" with both distances as bars. Expected: "Improved route is 19%
 shorter: 3.3 km vs 4.0 km" and "Checked exactly with Held-Karp: no shorter
 order exists." Say: "The depot is Central Station and the stops are seven
 landmarks, each snapped to the nearest road. The quick guess always drives
@@ -44,15 +49,18 @@ there's no shorter order."
 stops (click a stop to remove it), then **Plan route** again. Say: "Any
 stops work. The route always follows real roads and one-way streets."
 
-**Step 3. A bigger job (40 s).** Set the number next to Random stops to 20,
-press **Random stops**, then **Plan route**. Say: "With 20 stops there are
+**Step 3. A bigger job (40 s).** Set the number next to Random to 20,
+press **Random**, then **Plan route**. Say: "With 20 stops there are
 about 2.4 quintillion orders, so the demo no longer checks them all. It uses
-the best heuristic instead." Open "Every method on these stops" to show
+the best heuristic instead." Open "All methods on these stops" to show
 nearest neighbor, 2-opt, Or-opt and annealing side by side. The stops are
-random, so the numbers change every time.
+random, so the numbers change every time. To show the layers, untick
+"Quick guess" in the "Map layers and legend" box so only the green route is
+left, and untick "Road network" to see the route on its own. Press F to show
+the whole map again.
 
 **Step 4. Tests (10 s, optional).** In a second Command Prompt (the first
-one is running the demo): `python -m pytest -q`. 120 tests pass in a couple
+one is running the demo): `python -m pytest -q`. 123 tests pass in a couple
 of seconds.
 
 ## Backup: the same demo in the terminal
@@ -111,7 +119,7 @@ python -m pytest -q
 ```
 
 Expected: no Held-Karp column at 40 stops (too big); Or-opt and annealing
-both 11,250.8 m versus 13,798.6 m for greedy. 120 tests pass in a couple
+both 11,250.8 m versus 13,798.6 m for greedy. 123 tests pass in a couple
 of seconds. Say: "At 40 stops exact is out of reach, so I can only compare the
 heuristics with each other. The tests check Dijkstra against Bellman-Ford
 and Floyd-Warshall, and Held-Karp against brute force."
@@ -260,7 +268,7 @@ every algorithm stays the same. It's in the limitations.
 refuses them. Bellman-Ford would still work, and it detects negative
 cycles. Road lengths can't be negative anyway.
 
-**How did you test it?** 120 tests: Dijkstra against Bellman-Ford and
+**How did you test it?** 123 tests: Dijkstra against Bellman-Ford and
 Floyd-Warshall on random graphs, A* against Dijkstra on real trips,
 Held-Karp against brute force, every 2-opt and Or-opt move price against
 recomputing the full tour, and that every planned route only uses real

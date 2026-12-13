@@ -33,7 +33,7 @@ python -m routeplanner path --seed 1                         # Dijkstra vs A* on
 python -m routeplanner plan --deliveries 12 --seed 5         # compare all methods
 python -m routeplanner plan --deliveries 40 --map route.png  # bigger route, saves a map
 python -m routeplanner plan --stops-file data/sample_stops.csv   # your own addresses (name,lat,lon)
-python -m pytest -q                                          # 120 tests
+python -m pytest -q                                          # 123 tests
 python bench/run_benchmarks.py                               # all report experiments (about 30 s)
 python bench/tune_annealing.py                               # how the annealing schedule was picked
 ```
@@ -61,13 +61,24 @@ python -m routeplanner demo
 
 This starts a small web page on your own computer (http://127.0.0.1:8000,
 standard library only, no internet needed) and opens it in the browser. It
-draws the Helsinki road network. Click the map to add delivery stops (click
-a stop to remove it), or press **Random stops** or **Sample stops**, then
-press **Plan route**. The page animates the quick nearest-neighbor route in
-orange along the real roads, then the improved route in green, and says how
-much shorter it is. Up to 12 stops the improved route is Held-Karp's exact
-answer; with more it is the best heuristic. Options: `--port 8080`,
-`--no-browser`. Press Ctrl+C in the terminal to stop it.
+draws the Helsinki road network. The sidebar walks through three steps:
+
+1. **Choose the stops.** Press **Sample stops** or **Random** (pick how many
+   next to it), or click the map to add stops. Click a stop to remove it.
+2. **Plan the route.** Press **Plan route**. The page animates the quick
+   nearest-neighbor route in orange along the real roads, then the improved
+   route in green.
+3. **Compare the routes.** The panel shows how much shorter the improved
+   route is, both distances as bars, the visiting order, and every method
+   side by side under "All methods on these stops".
+
+Up to 12 stops the improved route is Held-Karp's exact answer; with more it
+is the best heuristic. The "Map layers and legend" box on the map turns the
+roads, stops, place names, each route and the visiting-order badges on and
+off. Scroll to zoom, drag to move the map, and the button under the zoom
+buttons shows the whole map again. Keys: S sample, R random, P plan, C clear,
+F fit map. Options: `--port 8080`, `--no-browser`. Press Ctrl+C in the
+terminal to stop it.
 
 The terminal commands above show the same thing as text, if a browser
 isn't available.
