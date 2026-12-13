@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import random
 import time
 
@@ -51,18 +52,32 @@ def read_stops_file(g, path):
     import csv
     from .graph import haversine_m
     stops, names = [], []
-    with open(path, newline="") as f:
-        for row in csv.DictReader(f):
-            lat, lon = float(row["lat"]), float(row["lon"])
+    try:
+        # utf-8-sig also reads files that Excel saved as "CSV UTF-8" (with a BOM)
+        f = open(path, newline="", encoding="utf-8-sig")
+    except OSError as e:
+        raise SystemExit(f"could not open {path}: {e.strerror}")
+    with f:
+        reader = csv.DictReader(f)
+        fields = {(c or "").strip().lower() for c in (reader.fieldnames or [])}
+        if not {"name", "lat", "lon"} <= fields:
+            raise SystemExit(f"{path} needs a header row with the columns name,lat,lon")
+        for line, raw in enumerate(reader, start=2):
+            row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items()}
+            try:
+                lat, lon = float(row["lat"]), float(row["lon"])
+            except ValueError:
+                raise SystemExit(f"{path}, line {line}: lat and lon must be numbers")
+            name = row["name"] or f"row {line}"
             node = g.nearest_node(lat, lon)
             snap = haversine_m(lat, lon, g.lat[node], g.lon[node])
             if node in stops:
-                print(f"  note: {row['name']} snaps to the same road point as an earlier stop; skipped")
+                print(f"  note: {name} snaps to the same road point as an earlier stop; skipped")
                 continue
             if snap > 150:
-                print(f"  note: {row['name']} is {snap:.0f} m from the nearest mapped road")
+                print(f"  note: {name} is {snap:.0f} m from the nearest mapped road")
             stops.append(node)
-            names.append(row["name"])
+            names.append(name)
     if len(stops) < 2:
         raise SystemExit("need a depot and at least one delivery")
     return stops, names
@@ -75,6 +90,8 @@ def cmd_plan(args) -> None:
         stops, names = read_stops_file(g, args.stops_file)
         args.deliveries = len(stops) - 1
     else:
+        if args.deliveries > g.num_nodes - 1:
+            raise SystemExit(f"the map has {g.num_nodes} road points, so at most {g.num_nodes - 1} deliveries")
         stops = planner.random_stops(g, args.deliveries, args.seed)
     t0 = time.perf_counter()
     matrix = distance_matrix(g, stops)
@@ -94,6 +111,8 @@ def cmd_plan(args) -> None:
             plans.append(planner.plan_route(g, stops, m, seed=args.seed, matrix=matrix))
         except ValueError as e:
             print(f"  skipping {m}: {e}")
+    if not plans:
+        raise SystemExit("none of the chosen methods can handle this many stops")
     optimum = next((p.length_m for p in plans if p.method in ("heldkarp", "brute")), None)
 
     print(f"{'method':<10}{'length (m)':>12}{'time (ms)':>12}{'gap vs optimal':>17}")
@@ -107,7 +126,12 @@ def cmd_plan(args) -> None:
     print(f"  {label(0)} -> " + " -> ".join(label(i) for i in best.order[1:]) + f" -> {label(0)}")
 
     if args.map:
-        from .plotting import plot_route
+        try:
+            from .plotting import plot_route
+        except ImportError:
+            raise SystemExit("--map needs matplotlib: run  python -m pip install -r requirements.txt")
+        from pathlib import Path
+        Path(args.map).resolve().parent.mkdir(parents=True, exist_ok=True)
         plot_route(g, best, args.map, title=f"{best.method}: {best.length_m / 1000:.2f} km")
         print(f"Map saved to {args.map}")
 
@@ -142,6 +166,9 @@ def main(argv=None) -> None:
     p.add_argument("--no-browser", action="store_true", help="don't open the browser automatically")
     p.set_defaults(func=cmd_demo)
 
+    # a Windows console or a redirected output may not be UTF-8; never crash on a stop's name
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     args = parser.parse_args(argv)
     if getattr(args, "deliveries", 1) < 1:
         parser.error("--deliveries must be at least 1")

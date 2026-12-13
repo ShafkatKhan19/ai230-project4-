@@ -100,4 +100,6 @@ def main(pbf: str, out_dir: str) -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] in ("-h", "--help"):
+        raise SystemExit("usage: python tools/build_dataset.py path/to/extract.osm.pbf data/")
     main(sys.argv[1], sys.argv[2])
