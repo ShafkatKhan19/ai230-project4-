@@ -518,15 +518,14 @@ for x, head, col, lines in (
 
 # 10. AI use and questions
 s = new_slide("Use of AI, and questions", (
-    "Same disclosure as section 10 of the report. I chose the design: Dijkstra for road distances, the "
-    "Traveling Salesman Problem as the hard part, Held-Karp as the exact baseline and heuristics for bigger "
-    "jobs. Claude, an AI assistant made by Anthropic, wrote a first version of the code, the tests, the "
-    "benchmarks, the report and these slides. Say here what you checked, changed or rewrote yourself. "
-    "I can explain every part and I'm responsible for all of it."))
+    "Same disclosure as section 10 of the report. The capstone write-up wasn't on our portal, so I worked "
+    "from the syllabus paragraph and went with Claude's suggestion for the project. Claude, an AI assistant "
+    "made by Anthropic, wrote the code, the tests, the demo, the report and these slides. My part was the "
+    "direction and the checking: a full second review, which caught two mistakes, and a Windows bug check. "
+    "I'm responsible for all of it."))
 text(s, 0.6, 1.7, W - 1.2, 3.2, [
-    "I chose the design. Claude, an AI assistant made by Anthropic, wrote a first version of the code, tests, "
-    "report and these slides.",
-    "I can explain every part, and I am responsible for all of it.",
+    "Claude, an AI assistant made by Anthropic, wrote the code, tests, demo, report and these slides.",
+    "I picked the direction and checked the work, and I'm responsible for all of it.",
 ], size=28, space=26)
 text(s, 0.6, 4.6, W - 1.2, 1.6, ["Questions?"], size=66, bold=True, color=GREEN, align=PP_ALIGN.CENTER)
 

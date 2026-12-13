@@ -35,7 +35,7 @@ The main findings:
    the average gap under 3%. Simulated annealing found the exact optimum on
    319 of 320 test instances (the other was 0.3% off) in about 70 ms.
 
-Everything is in a Git repository with a 114-test suite, a command-line and
+Everything is in a Git repository with a 120-test suite, a command-line and
 browser demo, a benchmark script that regenerates every result in Section 6, and the
 small tuning script behind the annealing settings.
 
@@ -380,7 +380,7 @@ would stay the same.
 
 # 8. Testing
 
-The test suite (`tests/`, 114 tests, `python -m pytest`) checks:
+The test suite (`tests/`, 120 tests, `python -m pytest`) checks:
 
 * Dijkstra against Bellman-Ford and Floyd-Warshall on random graphs,
 * A* against Dijkstra on 50 real trips, and that A* settles fewer nodes,
@@ -403,7 +403,8 @@ The test suite (`tests/`, 114 tests, `python -m pytest`) checks:
 # 9. How to run
 
 ```
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m routeplanner demo
 python -m routeplanner info
 python -m routeplanner path --seed 1
 python -m routeplanner plan --deliveries 12 --seed 5
@@ -416,25 +417,33 @@ python bench/tune_annealing.py
 
 # 10. Use of generative AI
 
-The course policy asks for any AI-assisted part of the submission to be
-disclosed. I used Claude, an AI assistant made by Anthropic, for this
-project. Working from the Project 4 description in the syllabus and the
-design I chose (a delivery route planner with Dijkstra for road distances,
-TSP as the hard subproblem, Held-Karp as the exact baseline and
-nearest neighbor, 2-opt and simulated annealing as heuristics), it wrote a
-first version of the code, the tests, the benchmark script, this report and
-the slides.
+The course policy asks for any AI-assisted work to be disclosed, so here is
+how I used it. I used Claude, an AI assistant from Anthropic, a lot on this
+project. The full capstone write-up wasn't posted on our course portal, so I
+worked from the one-paragraph Project 4 description in the syllabus. I asked
+Claude to propose a project that fit it, and I went with its suggestion: a
+delivery route planner that uses Dijkstra for road distances and treats the
+order of the stops as the traveling salesman problem.
 
-[Before submitting: describe here, in your own words, what you checked,
-changed or rewrote yourself, for example reading each module, running the
-tests and benchmarks, and any parts you rewrote.]
+Claude wrote the code, the tests, the benchmark scripts, the browser demo,
+this report and the slides. It also picked the map data. It tried New York
+first, couldn't download it from its environment, and used the Helsinki
+extract that ships with the pyrosm library instead. When plain 2-opt did
+badly on one-way streets, it added Or-opt, and it ran all the benchmarks.
 
-It also chose the map data (after the New York sources could not be
-downloaded from its environment), suggested adding Or-opt when plain 2-opt
-underperformed, and ran the benchmarks.
+My part was choosing the direction and checking the work. Before submitting
+I asked for a second full review. That pass reran everything from a clean
+copy and caught two mistakes in the first version: some road lengths came
+out a few millimeters shorter than the straight line, which technically broke
+the A* proof, and the
+report overstated the number of Held-Karp steps. Both were fixed and the
+benchmarks were rerun. I then asked for a bug check for Windows, which turned
+some crashes on bad input files into clear error messages. I ran the demo
+myself before submitting. I didn't rewrite the code myself. Claude also
+drafted this section at my request, from what I told it about how I worked.
 
-I can explain every part of the code and the analysis, and I am responsible
-for all of it.
+I'm responsible for everything in this submission, and I expect to be asked
+about any part of it in the presentation.
 
 # References
 

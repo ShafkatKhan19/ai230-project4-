@@ -33,7 +33,7 @@ python -m routeplanner path --seed 1                         # Dijkstra vs A* on
 python -m routeplanner plan --deliveries 12 --seed 5         # compare all methods
 python -m routeplanner plan --deliveries 40 --map route.png  # bigger route, saves a map
 python -m routeplanner plan --stops-file data/sample_stops.csv   # your own addresses (name,lat,lon)
-python -m pytest -q                                          # 114 tests
+python -m pytest -q                                          # 120 tests
 python bench/run_benchmarks.py                               # all report experiments (about 30 s)
 python bench/tune_annealing.py                               # how the annealing schedule was picked
 ```

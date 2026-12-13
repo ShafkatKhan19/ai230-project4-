@@ -52,7 +52,7 @@ nearest neighbor, 2-opt, Or-opt and annealing side by side. The stops are
 random, so the numbers change every time.
 
 **Step 4. Tests (10 s, optional).** In a second Command Prompt (the first
-one is running the demo): `python -m pytest -q`. 114 tests pass in a couple
+one is running the demo): `python -m pytest -q`. 120 tests pass in a couple
 of seconds.
 
 ## Backup: the same demo in the terminal
@@ -111,7 +111,7 @@ python -m pytest -q
 ```
 
 Expected: no Held-Karp column at 40 stops (too big); Or-opt and annealing
-both 11,250.8 m versus 13,798.6 m for greedy. 114 tests pass in a couple
+both 11,250.8 m versus 13,798.6 m for greedy. 120 tests pass in a couple
 of seconds. Say: "At 40 stops exact is out of reach, so I can only compare the
 heuristics with each other. The tests check Dijkstra against Bellman-Ford
 and Floyd-Warshall, and Held-Karp against brute force."
@@ -260,7 +260,7 @@ every algorithm stays the same. It's in the limitations.
 refuses them. Bellman-Ford would still work, and it detects negative
 cycles. Road lengths can't be negative anyway.
 
-**How did you test it?** 114 tests: Dijkstra against Bellman-Ford and
+**How did you test it?** 120 tests: Dijkstra against Bellman-Ford and
 Floyd-Warshall on random graphs, A* against Dijkstra on real trips,
 Held-Karp against brute force, every 2-opt and Or-opt move price against
 recomputing the full tour, and that every planned route only uses real
@@ -309,4 +309,4 @@ capacity, a bigger map, and a faster language for the inner loops.
 | mean gap, 6 to 13 stops | greedy 15 to 19%, 2-opt 5 to 10% (11 stops: 10.4%), Or-opt under 3%, annealing about 0% |
 | annealing | optimal 319 of 320, about 70 ms |
 | one-way effect | 2-opt 9.1% real vs 0.3% symmetric |
-| tests | 114 |
+| tests | 120 |
