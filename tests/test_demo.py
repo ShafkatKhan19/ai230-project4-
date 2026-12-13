@@ -1,6 +1,7 @@
 """Tests for the live demo: the planning function and the local web server."""
 
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -117,3 +118,33 @@ def test_cli_has_demo_command():
     with pytest.raises(SystemExit) as e:
         main(["demo", "--help"])
     assert e.value.code == 0
+
+
+def _page():
+    return demo.PAGE.read_text(encoding="utf-8")
+
+
+def test_page_works_offline():
+    """The page loads nothing from the internet: no scripts, styles, fonts or map tiles."""
+    page = _page()
+    urls = set(re.findall(r"https?://[^\s\"'`)]+", page))
+    assert urls <= {"http://www.w3.org/2000/svg"}
+    assert not re.search(r"<script[^>]+src=|<link[^>]+href=|@import|url\(", page)
+
+
+def test_page_has_steps_layers_and_results():
+    page = _page()
+    for step in ("Choose the stops", "Plan the route", "Compare the routes"):
+        assert step in page
+    layers = set(re.findall(r'data-layer="(\w+)"', page))
+    assert layers == {"roads", "markers", "labels", "quick", "best", "badges"}
+    for element in ("plan", "sample", "random", "clear", "headline", "quickBar", "bestBar",
+                    "order", "methods", "replay", "loading", "zoomIn", "zoomOut", "fit"):
+        assert f'id="{element}"' in page
+
+
+def test_page_only_calls_endpoints_the_server_has(server):
+    called = set(re.findall(r'fetch\("(/api/\w+)"', _page()))
+    assert called == {"/api/map", "/api/sample", "/api/plan"}
+    for path in called - {"/api/plan"}:
+        assert _get(server + path)[0] == 200
