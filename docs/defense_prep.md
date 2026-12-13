@@ -284,7 +284,7 @@ quick guess, then 2-opt, Or-opt and annealing, plus Held-Karp up to 12
 stops. It sends back both routes as lists of road points, and the page
 animates them.
 
-**What was AI-assisted?** Say exactly what the report's section 10 says,
+**What was AI-assisted?** Say exactly what the report's section 11 says,
 in your own words. The code, tests, benchmarks, report and slides were
 drafted with Claude. Be ready to show that you understand it, which is what
 this document is for.

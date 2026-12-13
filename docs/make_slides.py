@@ -465,7 +465,7 @@ fit_picture(s, pic_before_after(), 0.6, 2.95, W - 1.2, 4.4)
 # 7. live demo
 s = new_slide("Live demo", (
     "Run python -m routeplanner demo in the project folder. The browser opens on the map. Press Sample stops "
-    "for the landmarks, or Random stops, or click the map to add your own; click a stop to remove it. Press "
+    "for the landmarks, or Random, or click the map to add your own; click a stop to remove it. Press "
     "Plan route. First the orange quick guess drives along the real roads, then the green improved route "
     "draws over it, and the result line says how much shorter it is. Up to 12 stops the improved route is "
     "Held-Karp's exact answer; with more it is the best heuristic. Backup if the browser fails: "
@@ -518,7 +518,7 @@ for x, head, col, lines in (
 
 # 10. AI use and questions
 s = new_slide("Use of AI, and questions", (
-    "Same disclosure as section 10 of the report. The capstone write-up wasn't on our portal, so I worked "
+    "Same disclosure as section 11 of the report. The capstone write-up wasn't on our portal, so I worked "
     "from the syllabus paragraph and went with Claude's suggestion for the project. Claude, an AI assistant "
     "made by Anthropic, wrote the code, the tests, the demo, the report and these slides. My part was the "
     "direction and the checking: a full second review, which caught two mistakes, and a Windows bug check. "

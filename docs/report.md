@@ -5,417 +5,314 @@ author: "Shafkat Khalek Khan"
 date: "December 2026"
 ---
 
-# 1. Summary
+Code: <https://github.com/ShafkatKhan19/ai230-project4->
 
-I built a delivery route planner. A courier starts at a depot, visits a set
-of delivery addresses, and returns. The program works on the real street
-map of central Helsinki from OpenStreetMap: 1,288 road points and 1,949
-directed road segments, 749 of which are one-way.
+Every number in this report comes from `python bench/run_benchmarks.py`
+(saved in `results/`) or from the test suite. Random choices are seeded, so
+the gaps and node counts come out the same on every run.
 
-The work splits into two problems of very different difficulty:
+# 1. Problem
 
-* **Road distance between two stops** is a shortest-path problem. Dijkstra's
-  algorithm solves it exactly in O((V + E) log V), well under a millisecond
-  on this map. I also implemented A*, Bellman-Ford and Floyd-Warshall to
-  compare.
-* **The order to visit the stops** is the Traveling Salesman Problem (TSP),
-  which is NP-hard. Held-Karp dynamic programming solves it exactly in
-  O(k² 2^k) time, which is fine up to about 15 stops. For more stops I use
-  heuristics: nearest neighbor, 2-opt, Or-opt and simulated annealing.
+A courier leaves a depot, drops off parcels at a list of addresses, and comes
+back. Two questions have to be answered:
 
-The main findings:
+* **How far is it from one stop to another by road?** This is a
+  shortest-path problem. It is easy: Dijkstra solves it exactly.
+* **In what order should the stops be visited?** This is the Traveling
+  Salesman Problem (TSP). It is NP-hard, so for many stops there is no fast
+  exact method and I use heuristics.
 
-1. Nearest neighbor alone is 15 to 19% longer than optimal on average.
-2. Plain 2-opt, the textbook TSP improvement, only gets to 5 to 10% above
-   optimal here. The reason is one-way streets: 2-opt reverses part of the
-   route, and on a one-way street the reversed part costs something
-   different. On a symmetric version of the same stops, 2-opt's average gap
-   drops from 9.1% to 0.3%.
-3. Adding Or-opt moves (which move stops without reversing anything) brings
-   the average gap under 3%. Simulated annealing found the exact optimum on
-   319 of 320 test instances (the other was 0.3% off) in about 70 ms.
+The syllabus asks for a graph-algorithm application with at least one hard
+subproblem handled by a heuristic. This project fits that: shortest paths
+(Week 13) feed into an NP-hard problem solved with heuristics (Weeks 14
+and 15).
 
-Everything is in a Git repository with a 120-test suite, a command-line and
-browser demo, a benchmark script that regenerates every result in Section 6, and the
-small tuning script behind the annealing settings.
+**Input:** a road map and a list of stops, the first one being the depot.
+**Output:** the order of the stops, the full path on the roads, and its
+length in meters. The route must use real roads in their legal direction,
+visit every stop, and end at the depot.
 
-# 2. Problem and requirements
+# 2. What the system does
 
-The syllabus asks for an application driven by graph algorithms that
-contains at least one computationally hard subproblem handled by a
-heuristic. I chose routing because it uses both halves of the second half
-of the course: shortest paths (Week 13) and intractability, approximation
-and heuristics (Weeks 14 and 15).
+It plans delivery routes on the real street map of central Helsinki from
+OpenStreetMap. There are two ways to use it.
 
-Input: a road map and a list of stops, the first of which is the depot.
-Output: an order to visit the stops, the full turn-by-turn path on the road
-graph, and its length in meters. The route must only use real roads in
-their legal direction, must visit every stop, and must end at the depot.
+**Command line** (`python -m routeplanner ...`): plan a route for random or
+given stops, find one shortest path, print map stats, or save a picture of
+the route.
 
-# 3. System design
+**Browser demo** (`python -m routeplanner demo`): a local web page with three
+steps.
+
+1. **Choose the stops.** Click the map, load the sample stops, or pick a
+   random set of 5 to 30 deliveries.
+2. **Plan the route.** The server builds the distance table and orders the
+   stops.
+3. **Compare the routes.** The map shows the quick greedy route and the
+   improved route on top of each other, with the visit order numbered. A
+   panel shows how much shorter the improved route is and how every method
+   did on those stops.
+
+Map layers (roads, stops, labels, each route, visit numbers) can be switched
+on and off, and the map zooms and pans. The page draws the map itself, so it
+needs no internet connection.
+
+On the sample stops (7 deliveries plus the depot), the greedy route is
+4.0 km and the improved route is 3.3 km: **19% shorter, 753 m saved.** That
+route is the exact optimum from Held-Karp. The 8 Dijkstra runs behind it take
+about 5 ms.
+
+# 3. Architecture
 
 The planner is a pipeline of four steps (`routeplanner/planner.py`):
 
-1. **Snap stops to the graph.** Each address becomes its nearest road node.
-2. **Distance matrix.** Run Dijkstra once from each of the k stops. Each run
-   stops as soon as all the other stops are settled. This gives a k × k
-   matrix D, where D[i][j] is the road distance from stop i to stop j, plus
-   the actual path for each pair.
-3. **Order the stops.** Solve the TSP on D with the chosen method.
-4. **Stitch the route.** Join the stored paths for consecutive stops into
-   one node-by-node route, which can be drawn on a map.
+| Step | What it does | Algorithm |
+|---|---|---|
+| 1. Snap | Each stop becomes its nearest road node | linear scan |
+| 2. Distances | Road distance between every pair of stops | Dijkstra from each stop, stopping once all stops are reached |
+| 3. Order | Pick the visiting order | Held-Karp (exact) or heuristics |
+| 4. Stitch | Join the saved paths into one route | list join |
 
-The split matters. Step 2 is the only part that touches the big graph, and
-it is polynomial. Step 3 is the hard part, but it only ever sees a small
-k × k matrix, so the map size and the number of stops are separate concerns.
+Only step 2 touches the big map, and it is polynomial. Step 3 is the hard
+part, but it only sees a small k × k table of distances. So the size of the
+map and the number of stops are separate problems.
 
-## 3.1 Data
+**Data.** `tools/build_dataset.py` reads the Helsinki extract that ships with
+the pyrosm library once and saves it as two CSV files in `data/`. After that
+the planner needs only the Python standard library.
 
-The graph comes from the central Helsinki OpenStreetMap extract that ships
-with the open-source pyrosm library. `tools/build_dataset.py` reads it once
-and writes two CSV files to `data/`, so the planner itself needs nothing
-beyond the Python standard library. The script:
+| Map fact | Value |
+|---|---|
+| Road points (nodes) | 1,288 |
+| Directed road segments (edges) | 1,949 |
+| One-way segments | 749 |
+| Map size | about 1.0 km × 1.7 km |
+| Nodes removed (outside the largest strongly connected component) | 154 of 1,442 |
 
-* keeps only roads a van can drive on (motorway down to residential and
-  living streets; no footpaths, cycleways or service alleys),
-* turns each road into directed edges, one direction only for one-way
-  streets and roundabouts,
-* weights each edge by its length in meters (great-circle distance between
-  its endpoints), rounded up to the centimeter. Rounding down could make a
-  segment a few millimeters shorter than the straight line between its
-  ends, and A* (Section 4.2) needs that never to happen,
-* keeps only the largest **strongly connected component**, found with
-  Kosaraju's algorithm. Without this, some stops would be reachable but
-  impossible to drive back from. It removed 154 of 1,442 nodes.
+The script keeps only roads a van can use, adds one direction for one-way
+streets and both directions for the rest, and weights each segment by its
+length in meters. It then keeps the largest strongly connected component
+(Kosaraju's algorithm), so every stop can be reached and left.
 
-The map is about 1.0 km by 1.7 km. It is small because I could not download
-a larger extract from this development environment, but it is a real
-network with real one-way streets, and the one-way streets turned out to be
-the most interesting part of the project. For the scaling experiment in
-Section 6.2 I also generate synthetic street grids of up to 19,600 nodes.
+**Code map**
 
-## 3.2 Graph representation
-
-`RoadGraph` (`routeplanner/graph.py`) stores an adjacency list:
-`adj[u]` is a Python list of `(v, length)` pairs. Nodes are renumbered
-0..n-1, so distances, parents and visited flags are plain lists instead of
-dictionaries. An adjacency list uses O(V + E) memory. A road network is
-very sparse (here E ≈ 1.5 V), so an adjacency matrix would waste almost all
-of its V² entries.
+| File | Role |
+|---|---|
+| `routeplanner/graph.py` | road graph (adjacency list), map loading, SCC filter |
+| `routeplanner/shortest_paths.py` | Dijkstra, A*, Bellman-Ford, Floyd-Warshall |
+| `routeplanner/tsp.py` | Held-Karp, brute force, nearest neighbor, 2-opt, Or-opt, annealing |
+| `routeplanner/planner.py` | the four-step pipeline |
+| `routeplanner/cli.py` | command line |
+| `routeplanner/demo.py`, `demo_page.html` | local web server and browser page |
+| `bench/run_benchmarks.py` | every experiment in Section 7 |
+| `bench/tune_annealing.py` | the tuning run for annealing |
+| `tests/` | 123 tests |
 
 # 4. Shortest paths
 
-## 4.1 Dijkstra
-
-Dijkstra keeps a binary heap of (tentative distance, node). It repeatedly
-pops the closest unsettled node and relaxes its outgoing edges. I use
-Python's `heapq` with lazy deletion: instead of a decrease-key operation, a
-better distance is pushed as a new entry and stale entries are skipped when
-popped. The heap holds at most E entries, so the running time stays
-O((V + E) log V).
-
-Correctness relies on non-negative weights: when a node is popped, no
-shorter path to it can be found later, because every other path would have
-to pass through a node that is at least as far away. The same fact makes the
-early exit safe: once all target stops have been popped, their distances are
-final and the search can stop.
-
-## 4.2 A*
-
-A* changes only the heap priority, to distance so far + straight-line
-distance to the target. A road segment is never shorter than the straight
-line between its endpoints, so this estimate never overestimates
-(admissible) and satisfies the triangle inequality (consistent). With a
-consistent estimate A* returns exactly the same answer as Dijkstra, but it
-explores toward the target instead of in all directions.
-
-A* only helps for single trips. To fill the distance matrix I need
-distances from each stop to all the others at once, and that is what
-Dijkstra with a target set does in a single run.
-
-## 4.3 Bellman-Ford and Floyd-Warshall
-
-Bellman-Ford relaxes every edge up to V − 1 times, O(VE). It is slower, but
-it uses a completely different idea and still works with negative weights,
-so the tests use it as an independent check on Dijkstra.
-
-Floyd-Warshall computes all pairs in O(V³) with three nested loops. On a
-sparse graph, running Dijkstra from every node costs O(V (V + E) log V),
-which is much less than V³ when E is close to V. Section 6.2 measures this.
-
-# 5. The hard subproblem: ordering the stops
-
-## 5.1 Why it is hard
-
-Ordering the stops is the TSP: find the shortest closed tour that visits
-every stop once. The decision version ("is there a tour of length at most
-L?") is NP-complete. It is in NP because a proposed tour can be checked in
-O(k) time. It is NP-hard by a reduction from Hamiltonian Cycle, one of
-Karp's original NP-complete problems:
-
-> Given a directed graph H with n vertices, build a TSP instance on the same
-> n vertices with D[i][j] = 1 if H has the edge i → j and D[i][j] = 2
-> otherwise. H has a Hamiltonian cycle if and only if this instance has a
-> tour of length at most n, because a tour of length n can only use
-> weight-1 edges, which are exactly the edges of H.
-
-The reduction takes O(n²) time, so a polynomial-time TSP algorithm would
-give a polynomial-time Hamiltonian Cycle algorithm, and P would equal NP.
-
-Two details make the reduction fit the kind of input my planner takes. My
-matrices are asymmetric (one-way streets), and the reduction works for
-directed graphs. My matrices also satisfy the triangle inequality, because
-every entry is a shortest-path distance. The weights 1 and 2 satisfy it too
-(1 + 1 ≥ 2), so the problem stays NP-hard even with that extra structure.
-In fact the matrix built in the reduction is itself the shortest-path
-matrix of a directed graph (the complete graph with those weights), so
-"TSP on road-style shortest-path distances" is NP-hard in general.
-
-Two honest limits on this claim. First, NP-hardness is about the worst case
-over all inputs. It does not say every Helsinki instance is hard, and small
-ones clearly are not. Second, real road maps are close to planar. That does
-not make the problem easy: Hamiltonian Cycle is still NP-complete on planar
-directed graphs (Plesník, 1979).
-
-## 5.2 Exact algorithms (small k only)
-
-**Brute force** tries all (k − 1)! orders of the non-depot stops. At 10
-stops that is 362,880 tours and about 0.2 s; at 13 it would be 479 million.
-
-**Held-Karp** is dynamic programming over subsets. Let best[S][j] be the
-length of the shortest path that starts at the depot, visits exactly the
-stops in set S, and ends at j. Then
-
-best[S][j] = min over i in S − {j} of best[S − {j}][i] + D[i][j],
-
-with best[{j}][j] = D[0][j], and the optimal tour is the minimum over j of
-best[all][j] + D[j][0]. The sets are stored as bitmasks. There are 2^(k−1)
-sets and k − 1 end stops, and each entry looks at up to k − 1 predecessors,
-so time is O(k² 2^k) and memory is O(k 2^k). It is still exponential, but at
-13 stops the inner loop runs 2^12 × 12 × 12, about 590,000 times, instead
-of checking 479 million tours.
-
-I use Held-Karp as the ground truth for measuring the heuristics.
-
-## 5.3 Heuristics
-
-None of these come with a guarantee. Section 7 explains why I did not use an
-approximation algorithm with a proven bound.
-
-**Nearest neighbor** (O(k²)). From the current stop, go to the closest stop
-not yet visited. It is a greedy algorithm, and like the greedy failures we
-studied in Project 3, early cheap choices can leave a long trip home at the
-end.
-
-**2-opt** (O(k²) moves per pass). Take a tour and try reversing every
-segment tour[i..j]. If a reversal makes the tour shorter, keep it, and
-repeat until no reversal helps. On a symmetric matrix the change only
-involves two edges, so it is priced in O(1). On my asymmetric matrix the
-inside of the reversed segment is now driven backwards and costs something
-different. I handle this with two prefix-sum arrays, the cost of the tour
-up to each position driven forwards and driven backwards. The cost of any
-segment in either direction is then a subtraction, so each move is still
-priced in O(1). After an accepted move the prefix sums are rebuilt in O(k).
-
-**Or-opt** (O(k²) moves per pass). Cut out a run of 1 to 3 consecutive
-stops and paste it somewhere else, keeping its direction. Because nothing is
-reversed, it is not affected by one-way streets. The planner's `oropt`
-method alternates 2-opt and Or-opt until neither helps.
-
-**Simulated annealing.** Each step proposes a random 2-opt or Or-opt move.
-Improvements are always accepted; a move that makes the tour longer by Δ is
-accepted with probability e^(−Δ/T). The temperature T starts at about one
-average leg and shrinks geometrically to 0.1% of that over 60,000 steps, so
-early on the search can climb out of a local optimum and later it settles.
-It starts from the Or-opt tour, keeps the best tour seen, and finishes with
-one more round of local search. The random generator is seeded, so results
-are reproducible.
-
-I picked the temperature schedule with a small tuning run
-(`bench/tune_annealing.py`) on 15 instances of 12 deliveries plus the
-depot. With 60,000 steps and the starting temperature at 5% of an average
-leg, the average gap was 2.7%; at 30%, 1.3%; at 100%, 0.0%. These tuning
-instances use different random seeds from the 320 test instances in
-Section 6.3, so the tuning does not leak into the results.
-
-# 6. Results
-
-All runs were on a cloud VM (Intel Xeon, 2.3 GHz, Python 3.13). The raw
-tables are in `results/` and come from `python bench/run_benchmarks.py`.
-Random choices are seeded, so the gaps and node counts reproduce exactly.
-Times vary by machine, and by about 10% between runs on the same machine.
-
-## 6.1 Dijkstra vs A* (500 random trips)
-
-|  | Dijkstra (early exit) | A* |
+| Algorithm | Time | Used for |
 |---|---|---|
-| mean nodes settled | 637 | 243 |
-| mean time per trip | 0.30 ms | 0.22 ms |
+| Dijkstra (binary heap, lazy deletion) | O((V + E) log V) | the distance table; stops early once all targets are reached |
+| A* (straight-line estimate) | same worst case, explores less | single trips, compared with Dijkstra |
+| Bellman-Ford | O(VE) | independent check on Dijkstra in the tests |
+| Floyd-Warshall | O(V³) | all pairs, compared with V runs of Dijkstra |
 
-![Nodes settled per query](../results/e1_dijkstra_vs_astar.png){width=70%}
+* **Why Dijkstra is correct:** all weights are non-negative, so once a node
+  is taken off the heap its distance can't get shorter. That is also why it
+  is safe to stop as soon as every target stop has been taken off.
+* **Why A* gives the same answer:** a road segment is never shorter than
+  the straight line between its ends, so the straight-line estimate never
+  overestimates and is consistent. To make sure of this, segment lengths are
+  rounded up to the centimeter, never down.
 
-Both returned the same distance on all 500 trips. A* settles 62% fewer
-nodes but is only about 25% faster. This is the gap between the model and
-the machine we discussed in Project 1: the count of operations is not the
-whole cost. Each A* step computes a haversine distance, which uses several
-trigonometric functions and is much more expensive than an addition.
+# 5. The hard part: ordering the stops
 
-A full single-source Dijkstra takes 0.44 ms. Bellman-Ford takes 7.2 ms on
-the same graph, about 16 times slower.
+**Why it is NP-hard.** Directed Hamiltonian Cycle reduces to it. Given a
+directed graph H with n vertices, set D[i][j] = 1 if H has the edge i → j and
+2 otherwise. H has a Hamiltonian cycle exactly when there is a tour of length
+n, since such a tour can only use weight-1 edges. The weights 1 and 2 also
+satisfy the triangle inequality, like real road distances do, and
+Hamiltonian Cycle stays NP-complete even on planar directed graphs (Plesník,
+1979). NP-hard is about the worst case: small Helsinki instances are still
+easy to solve exactly.
 
-## 6.2 All-pairs and scaling
+**Exact methods** (used as ground truth up to 15 stops):
 
-| nodes | edges | Floyd-Warshall | V × Dijkstra |
+* **Brute force** tries all (k − 1)! orders.
+* **Held-Karp** is dynamic programming over subsets. best[S][j] is the
+  shortest path from the depot through exactly the stops in S, ending at j:
+  best[S][j] = min over i in S − {j} of best[S − {j}][i] + D[i][j]. Time
+  O(k² 2^k), memory O(k 2^k). At 13 stops that is about 590,000 inner steps
+  instead of 479 million tours.
+
+**Heuristics** (no guarantee, measured against Held-Karp):
+
+| Method | Idea | Cost per pass |
+|---|---|---|
+| Nearest neighbor | always drive to the closest stop not yet visited | O(k²) |
+| 2-opt | reverse a piece of the tour if that makes it shorter | O(k²) moves, each priced in O(1) with prefix sums |
+| Or-opt | move a run of 1 to 3 stops elsewhere, same direction | O(k²) moves |
+| Simulated annealing | random 2-opt and Or-opt moves; sometimes accepts a worse tour early on to escape a local optimum | 60,000 steps |
+
+The annealing temperature starts at about one average leg and drops to 0.1%
+of that. I picked it with `bench/tune_annealing.py` on 15 separate instances
+of 12 deliveries: starting at 5% of a leg gave a 2.7% average gap, 30% gave
+1.3%, and 100% gave 0.0%. These instances use different seeds from the
+results below.
+
+# 6. Design decisions
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Adjacency list | Adjacency matrix | The map is sparse (E ≈ 1.5 V), so a matrix would waste almost all of its V² cells |
+| Dijkstra from each stop, stopping early | Floyd-Warshall, or A* for every pair | Only the k × k table between stops is needed, and one Dijkstra run gives a whole row at once |
+| Round segment lengths up | Round to nearest | Rounding down could make a segment shorter than the straight line, which breaks the A* guarantee |
+| Keep only the largest SCC | Keep the whole map | Otherwise some stops can be reached but not left, and no tour exists |
+| Held-Karp for exact answers | Brute force | 2.0 ms vs 211 ms at 10 stops, and it still works at 15 |
+| Add Or-opt and annealing | Plain 2-opt | On one-way streets 2-opt reverses pieces of the route and gets stuck (Section 7) |
+| Measured heuristics | Christofides (1.5× guarantee) | Christofides needs a symmetric table; mine is not, because of one-way streets |
+| Standard-library server, map drawn in the browser | Flask with online map tiles | Nothing to install, and the demo works offline in class |
+
+# 7. Results
+
+Machine: cloud VM, Intel Xeon 2.3 GHz, Python 3.13. Times vary by machine
+and by about 10% between runs.
+
+**Shortest paths (500 random trips)**
+
+| | Dijkstra (early exit) | A* |
+|---|---|---|
+| Nodes settled, mean | 637 | 243 |
+| Time per trip, mean | 0.30 ms | 0.22 ms |
+
+Both gave the same distance on all 500 trips. A* looks at 62% fewer nodes but
+is only about 25% faster, because each A* step computes a haversine distance,
+which is much more expensive than an addition. A full single-source Dijkstra
+takes 0.44 ms and Bellman-Ford takes 7.2 ms.
+
+**All pairs and scaling**
+
+| | Floyd-Warshall | V × Dijkstra |
+|---|---|---|
+| 216 nodes | 0.033 s | 0.016 s |
+| 1,288 nodes (full map) | 3.4 s | 0.55 s |
+
+The table between stops takes 7 ms for 13 stops and 0.18 s for 160. On
+synthetic grids one Dijkstra run went from 0.9 ms (1,600 nodes) to 17.8 ms
+(19,600 nodes), a bit more than linear, as O((V + E) log V) predicts.
+
+![All-pairs comparison and Dijkstra scaling](../results/e2_all_pairs_and_scaling.png){width=85%}
+
+**How close the heuristics get to optimal** (40 random instances at each of 8
+sizes from 6 to 13 stops, 320 in total, each solved exactly with Held-Karp)
+
+| Method | Mean gap | Worst gap | Optimal |
 |---|---|---|---|
-| 216 | 334 | 0.033 s | 0.016 s |
-| 1,288 (full map) | 1,949 | 3.4 s | 0.55 s |
+| Nearest neighbor | 17.2% | 68.3% | 36 of 320 |
+| + 2-opt | 7.5% | 49.6% | 118 of 320 |
+| + 2-opt + Or-opt | 1.2% | 21.1% | 256 of 320 |
+| Simulated annealing | 0.0% | 0.3% | 319 of 320 |
 
-On the full map, Floyd-Warshall is about 6 times slower, and the gap grows
-with size because it is cubic. The planner never needs all pairs anyway: it
-only needs the k × k matrix between stops, which takes 7 ms for 13 stops
-and 0.18 s for 160 stops.
-
-On synthetic street grids, one Dijkstra run went from 0.9 ms (1,600 nodes)
-to 17.8 ms (19,600 nodes): about 12 times the nodes and 20 times the time.
-That is a little more than linear, which fits O((V + E) log V). (The
-smallest grid is left out of this ratio because at a fraction of a
-millisecond the timer noise is too large.)
-
-![All-pairs comparison and Dijkstra scaling](../results/e2_all_pairs_and_scaling.png)
-
-## 6.3 How close the heuristics get to optimal
-
-For each size from 6 to 13 stops (including the depot), I generated 40
-random instances on the map, solved each exactly with Held-Karp, and
-measured each heuristic's gap: how much longer its tour is than the optimum.
-
-| stops | Nearest neighbor | NN + 2-opt | NN + 2-opt + Or-opt | Simulated annealing |
-|---|---|---|---|---|
-| 6 | 15.3 / 56.8 / 5 | 5.1 / 40.6 / 24 | 0.2 / 6.6 / 36 | 0.0 / 0.0 / 40 |
-| 8 | 18.1 / 61.1 / 4 | 6.2 / 24.5 / 15 | 0.8 / 13.8 / 33 | 0.0 / 0.0 / 40 |
-| 10 | 15.2 / 45.6 / 5 | 6.6 / 32.2 / 18 | 2.0 / 21.1 / 27 | 0.0 / 0.0 / 40 |
-| 12 | 17.1 / 68.3 / 5 | 7.1 / 32.6 / 13 | 0.5 / 8.2 / 33 | 0.0 / 0.0 / 40 |
-| 13 | 19.1 / 51.9 / 2 | 9.5 / 33.6 / 5 | 2.9 / 20.7 / 27 | 0.01 / 0.3 / 39 |
-
-Each cell is mean gap % / worst gap % / number of the 40 instances solved
-optimally. The full table for all sizes is in `results/summary.md`.
+The gap is how much longer the tour is than the optimum. Annealing takes
+about 70 ms. The per-size table is in `results/summary.md`.
 
 ![Mean gap by method](../results/e3_optimality_gap.png){width=75%}
 
-## 6.4 Running time
+**Running time of the exact methods**
 
-| stops | Held-Karp | Brute force |
+| Stops | Held-Karp | Brute force |
 |---|---|---|
 | 8 | 0.3 ms | 2.5 ms |
 | 10 | 2.0 ms | 211 ms |
 | 13 | 26 ms | not run |
 | 15 | 142 ms | not run |
 
-Held-Karp roughly doubles, and a bit more, with each added stop, as
-O(k² 2^k) predicts. Extending the trend, 20 stops would take several seconds
-and 25 stops would need hundreds of millions of table entries, more memory
-than a laptop has. Brute force grows about tenfold per stop.
+Held-Karp a bit more than doubles with each added stop, as O(k² 2^k)
+predicts. Brute force grows about tenfold per stop.
 
-For bigger instances, where no exact answer is available, I compare each
-heuristic to the best tour any of them found:
+**Larger instances** (no exact answer, so each method is compared with the
+best tour any method found)
 
-| stops | NN | NN + 2-opt | + Or-opt | Annealing | annealing time |
+| Stops | Nearest neighbor | + 2-opt | + Or-opt | Annealing | Annealing time |
 |---|---|---|---|---|---|
 | 40 | +35.8% | +25.6% | +10.6% | best | 0.08 s |
 | 80 | +12.9% | +12.9% | best (tie) | best (tie) | 0.10 s |
 | 160 | +15.8% | +14.2% | best (tie) | best (tie) | 0.19 s |
 
-![Exact vs heuristic running time](../results/e4_runtime.png)
+![Exact vs heuristic running time](../results/e4_runtime.png){width=85%}
 
-All heuristics finish in under 0.2 s even at 160 stops, which is about the
-same time it takes to build the distance matrix. At these sizes "best" only
-means best of the four; nothing here proves it is optimal.
+**Why 2-opt struggles: one-way streets.** I took 40 sets of 10 stops and
+ran 2-opt on the real table and on a symmetric copy (each pair gets the
+average of its two directions).
 
-## 6.5 Why 2-opt struggles: one-way streets
-
-To test my explanation for 2-opt's weak results, I took 40 sets of 10 stops
-and built two matrices for each: the real one, and a symmetric one where
-each pair gets the average of its two directions.
-
-| matrix | mean gap | worst gap | solved optimally |
+| Table | Mean gap | Worst gap | Optimal |
 |---|---|---|---|
-| real (one-way streets) | 9.1% | 34.0% | 14 of 40 |
-| symmetrized | 0.3% | 5.7% | 35 of 40 |
+| Real (one-way streets) | 9.1% | 34.0% | 14 of 40 |
+| Symmetric copy | 0.3% | 5.7% | 35 of 40 |
 
-Same stops, same algorithm, a thirty-fold difference in average gap. On the
-real map, reversing a segment that runs along one-way streets forces a
-detour around the block for every street in that segment, so most
-reversals look bad even when the new order would be better. Or-opt moves
-stops without reversing them, which is why it fixes most of the problem.
-
-# 7. When the heuristics fail, and what I did not do
-
-* **Nearest neighbor** fails whenever stops lie on both sides of the depot.
-  A test builds stops at positions 1, −2, 4, −8 and 16 on a line with the
-  depot at 0. Greedy zig-zags across the depot (length 62) while the
-  optimum goes out one side and back the other (length 48), 29% worse. The
-  worst real instance was 68% above optimal.
-* **2-opt and Or-opt** stop at a local optimum: a tour no single move can
-  improve. The worst Or-opt result was 21% above optimal (10 stops, seed
-  10031), where fixing the tour needs several moves at once and each one
-  alone makes it longer.
-* **Simulated annealing** has no guarantee at all. It found the optimum on
-  319 of 320 instances, but that is evidence from these instances, not a
-  proof, and it depends on the temperature schedule I tuned. For more than
-  15 stops I cannot check it against the true optimum, only against the
-  other heuristics.
-* **Why no approximation algorithm with a guarantee?** The well-known
-  bounds (the MST double-tree 2-approximation and Christofides' 1.5) need a
-  symmetric matrix. My matrix is asymmetric. The constant-factor algorithms
-  known for the asymmetric version are far too complex for this project.
-  Symmetrizing the matrix to use them would plan routes that drive the
-  wrong way down one-way streets, so I chose measured heuristics instead.
-
-Other limitations: weights are distances, not travel times (no speed
-limits, traffic or turn costs); stops snap to the nearest road node rather
-than an exact address; there are no delivery time windows or van
-capacities; and the map is small. Python is also slow, so the absolute
-times would be much lower in a compiled language, though the growth rates
-would stay the same.
+Same stops, same algorithm, a thirty-fold difference. Reversing a piece of
+the route means driving its one-way streets the other way, which forces
+detours, so most reversals look bad even when the new order is better.
+Or-opt moves stops without reversing them, which is why it fixes most of the
+problem.
 
 # 8. Testing
 
-The test suite (`tests/`, 123 tests, `python -m pytest`) checks:
+123 tests, run with `python -m pytest -q`. They check:
 
-* Dijkstra against Bellman-Ford and Floyd-Warshall on random graphs,
-* A* against Dijkstra on 50 real trips, and that A* settles fewer nodes,
-* Held-Karp against brute force on symmetric and asymmetric random
-  matrices, and that its reported cost matches the tour it returns,
+* Dijkstra against Bellman-Ford and Floyd-Warshall on random graphs, and A*
+  against Dijkstra on 50 real trips,
+* Held-Karp against brute force on symmetric and one-way random tables,
 * the O(1) move prices for 2-opt and Or-opt against recomputing the whole
-  tour cost, for every possible move,
-* that every heuristic returns a valid tour and never makes a tour worse,
-* that annealing gives the same result with the same seed,
-* that planned routes start and end at the depot, pass every stop, and use
-  only roads that exist in their legal direction, with length equal to the
-  sum of the segments driven,
-* that no road segment is shorter than the straight line between its ends
-  (the condition A* needs),
-* the map loader, the SCC filter and the command-line interface,
-  including planning from a file of your own stop coordinates,
-* the live demo's planning function, its local web server and its page (which must load nothing from the internet), including
-  that bad input is rejected.
+  tour, for every possible move,
+* that every heuristic returns a valid tour and never makes it worse, and
+  that annealing gives the same result with the same seed,
+* that a planned route starts and ends at the depot, passes every stop, and
+  only uses real roads in their legal direction,
+* that no road segment is shorter than the straight line between its ends,
+* the map loader, the SCC filter and the command line, including bad input
+  files,
+* the demo's planning function, its web server and its page, which must load
+  nothing from the internet and only call the server's own endpoints.
 
-# 9. How to run
+I also ran the demo page in a headless browser at 1280 × 760 and 1920 × 1080
+to check the steps, layers, zoom, random stops and error messages, with no
+console errors.
+
+# 9. Limitations and future work
+
+* **Nearest neighbor** fails when stops lie on both sides of the depot. A
+  test with stops at 1, −2, 4, −8 and 16 on a line gives 62 for greedy and 48
+  for the optimum, 29% worse. Its worst real instance was 68% above optimal.
+* **2-opt and Or-opt** stop at a tour no single move can improve. The worst
+  Or-opt case was 21% above optimal (10 stops, seed 10031).
+* **Simulated annealing** has no guarantee. 319 of 320 optimal is evidence
+  from these instances, not a proof, and above 15 stops I can only compare it
+  with the other heuristics.
+* **The model is simple:** distances, not travel times (no speed limits,
+  traffic or turn costs), stops snap to the nearest road node, and there are
+  no time windows or van capacities.
+* **The map is small**, because a larger extract couldn't be downloaded from
+  the development environment. It still has real one-way streets, and they
+  turned out to be the most interesting part.
+* **Future work:** travel times instead of distances, delivery time windows,
+  a bigger city, and a compiled language for speed (the growth rates would
+  stay the same).
+
+# 10. How to run
 
 ```
+git clone https://github.com/ShafkatKhan19/ai230-project4-
+cd ai230-project4-
 python -m pip install -r requirements.txt
 python -m routeplanner demo
-python -m routeplanner info
-python -m routeplanner path --seed 1
 python -m routeplanner plan --deliveries 12 --seed 5
-python -m routeplanner plan --deliveries 40 --map route.png
 python -m routeplanner plan --stops-file data/sample_stops.csv
 python -m pytest -q
 python bench/run_benchmarks.py
-python bench/tune_annealing.py
 ```
 
-# 10. Use of generative AI
+# 11. Use of generative AI
 
 The course policy asks for any AI-assisted work to be disclosed, so here is
 how I used it. I used Claude, an AI assistant from Anthropic, a lot on this
@@ -441,6 +338,9 @@ benchmarks were rerun. I then asked for a bug check for Windows, which turned
 some crashes on bad input files into clear error messages. I ran the demo
 myself before submitting. I didn't rewrite the code myself. Claude also
 drafted this section at my request, from what I told it about how I worked.
+On the last day I asked Claude to redesign the demo page so it is easier to
+present, and to rewrite this report in a shorter format, using a report from
+another course as an example of the layout.
 
 I'm responsible for everything in this submission, and I expect to be asked
 about any part of it in the presentation.
