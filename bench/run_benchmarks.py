@@ -45,7 +45,7 @@ def timed(fn, *args, **kw):
 
 
 def write_csv(name, header, rows):
-    with open(OUT / name, "w", newline="") as f:
+    with open(OUT / name, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(header)
         w.writerows(rows)
@@ -359,8 +359,8 @@ def main():
     md.append(md_table(["matrix", "mean gap %", "worst gap %", "optimal"],
                        [["real (one-way streets)", f"{e5['asym'][0]:.2f}", f"{e5['asym'][1]:.1f}", e5["asym"][2]],
                         ["symmetrized", f"{e5['sym'][0]:.2f}", f"{e5['sym'][1]:.1f}", e5["sym"][2]]]))
-    (OUT / "summary.md").write_text("\n".join(md) + "\n")
-    print((OUT / "summary.md").read_text())
+    (OUT / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    print((OUT / "summary.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

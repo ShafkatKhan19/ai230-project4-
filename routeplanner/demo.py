@@ -74,7 +74,7 @@ def map_payload(g: RoadGraph) -> dict:
 def sample_stops(g: RoadGraph, path: Path = SAMPLE_STOPS) -> dict:
     """data/sample_stops.csv snapped to road nodes (first row is the depot)."""
     nodes, names = [], []
-    with open(path, newline="", encoding="utf-8") as f:
+    with open(path, newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             node = g.nearest_node(float(row["lat"]), float(row["lon"]))
             if node not in nodes:

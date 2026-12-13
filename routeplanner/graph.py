@@ -97,12 +97,12 @@ class RoadGraph:
 
     # ----- file I/O -------------------------------------------------------
     def save_csv(self, nodes_path: Path, edges_path: Path) -> None:
-        with open(nodes_path, "w", newline="") as f:
+        with open(nodes_path, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["id", "osm_id", "lat", "lon"])
             for u in range(self.num_nodes):
                 w.writerow([u, self.osm_id[u], f"{self.lat[u]:.7f}", f"{self.lon[u]:.7f}"])
-        with open(edges_path, "w", newline="") as f:
+        with open(edges_path, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["u", "v", "length_m"])
             for u in range(self.num_nodes):
@@ -112,11 +112,11 @@ class RoadGraph:
     @classmethod
     def load_csv(cls, nodes_path: Path, edges_path: Path) -> "RoadGraph":
         g = cls()
-        with open(nodes_path, newline="") as f:
+        with open(nodes_path, newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 # ids in the file are already 0..n-1 in order
                 g.add_node(float(row["lat"]), float(row["lon"]), int(row["osm_id"]))
-        with open(edges_path, newline="") as f:
+        with open(edges_path, newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 g.add_edge(int(row["u"]), int(row["v"]), float(row["length_m"]))
         return g
