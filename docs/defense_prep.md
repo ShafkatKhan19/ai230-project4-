@@ -14,7 +14,93 @@ heuristics beyond that, and I measured how far the heuristics are from
 optimal. The surprise was that the textbook heuristic, 2-opt, does badly
 here because of one-way streets, and I showed that directly."
 
-# 2. 2-minute demo script
+# 2. What he grades, and what to say out loud
+
+His Project 4 page grades five pass/fail boxes, 20 points each. Two of them
+are about what you say: name three menu pieces out loud, and answer three
+questions. Keep the whole presentation under 10 minutes, with the project
+running on your shared screen.
+
+## The three menu pieces (say these words)
+
+1. **Dijkstra.** The graph piece, and it's my own code
+   (`shortest_paths.py`, the `dijkstra` function).
+2. **Heap.** The priority queue inside Dijkstra, Python's `heapq`.
+3. **Dynamic programming.** Held-Karp, which finds the exact best order
+   (`tsp.py`, `held_karp`).
+
+Extras if he asks: nearest neighbor is a **greedy** algorithm, and the map
+cleanup finds **strongly connected components** with two DFS passes
+(Kosaraju), then renumbers the kept nodes with a **hash table** (a `dict`
+from old node numbers to new ones, in `induced_subgraph`). A*, Bellman-Ford, Floyd-Warshall, 2-opt, Or-opt and
+annealing are extra algorithms I compare against.
+
+## Question 1: which algorithm does the heavy lifting, and why that one?
+
+"Dijkstra. It's the only part that touches the real map: every distance in
+the table and every road on the drawn route comes from it. I run it once
+from each stop and stop early once all the other stops are reached. I chose
+it because road lengths are never negative, the map is sparse, and with a
+heap it runs in O((V + E) log V), about 0.44 ms on this map. Floyd-Warshall
+would give all pairs but takes 3.4 s here, and A* only helps for one target
+at a time. After that, Held-Karp does the ordering, but it only ever sees a
+small table of numbers between stops."
+
+## Question 2: what happens if the data becomes ten times bigger?
+
+* **Ten times the map** (about 13,000 road points): Dijkstra grows a little
+  faster than linear. On a street grid with 12,996 nodes one run took about
+  11 ms, against 0.64 ms on a grid of 1,296 nodes (measured on Dec 13 on
+  the cloud machine). So a 13-stop table goes from about 7 ms to about
+  0.15 s. Still instant. Floyd-Warshall would be about 1,000 times slower,
+  which is why I don't use it.
+* **Ten times the stops** (12 deliveries to 120): Held-Karp is O(k² 2^k), so
+  it's out. It already takes 142 ms at 15 stops and would need hundreds of
+  millions of table entries at 25. The planner switches to the heuristics,
+  which still finish in 0.19 s at 160 stops, with the table taking 0.18 s.
+  The catch is that nothing proves those routes are the best.
+
+## Question 3: what input would break it?
+
+* **Negative road lengths.** Dijkstra would give wrong answers, so
+  `add_edge` refuses them.
+* **A stop you can reach but can't leave** (a one-way dead end). Then no
+  round trip exists. I prevent this by keeping only the largest strongly
+  connected component when I build the map; it removed 154 of 1,442 nodes.
+* **Too many stops for the exact method.** Held-Karp refuses more than 15
+  deliveries, because time and memory double with every stop.
+* **Stops on both sides of the depot** make the greedy guess bad: a test
+  with stops at 1, −2, 4, −8 and 16 on a line gives 62 for greedy and 48 for
+  the best route. That's why I improve it with 2-opt and Or-opt.
+* **An address outside the map** gets snapped to the nearest road point,
+  which may be far away, so that route would be wrong for that address.
+
+## Dijkstra, line by line (he grades this box)
+
+`routeplanner/shortest_paths.py`, lines 42 to 71:
+
+* `dist = [INF] * n`, `parent = [-1] * n`, `done = [False] * n`: one slot
+  per road point. Lists, not dictionaries, because nodes are numbered 0 to
+  n − 1.
+* `dist[source] = 0.0` and `heap = [(0.0, source)]`: start at the source.
+* `remaining = set(targets)`: the stops still to reach, so it can stop
+  early. The source is removed because it's already at distance 0.
+* `while heap:` then `d, u = heapq.heappop(heap)`: take the closest point
+  not finished yet.
+* `if done[u]: continue`: an old, longer entry for a point already
+  finished. I skip it instead of updating the heap ("lazy deletion").
+* `done[u] = True`: its distance is now final, because every other path to
+  it would go through a point that's at least as far.
+* `remaining.discard(u)` and `if not remaining: break`: once every stop is
+  finished, stop.
+* `for v, w in g.adj[u]:` then `nd = d + w`: try driving from u to each
+  neighbor v.
+* `if nd < dist[v]:` update `dist[v]` and `parent[v]`, and push
+  `(nd, v)` on the heap.
+* `return dist, parent`: following `parent` back from a stop gives the
+  actual roads.
+
+# 3. 2-minute demo script
 
 Before class, open a Command Prompt in the project folder, activate the venv
 (`.venv\Scripts\activate`), run `git pull`, and start the demo once to check
@@ -124,7 +210,7 @@ of seconds. Say: "At 40 stops exact is out of reach, so I can only compare the
 heuristics with each other. The tests check Dijkstra against Bellman-Ford
 and Floyd-Warshall, and Held-Karp against brute force."
 
-# 3. Walk through the code
+# 4. Walk through the code
 
 Know these well enough to explain line by line. The rest is plumbing.
 
@@ -192,7 +278,7 @@ Know these well enough to explain line by line. The rest is plumbing.
 just wires arguments to that and prints a table. `random_stops` always puts
 the depot (nearest node to Helsinki Central Station) first.
 
-# 4. Likely questions and short answers
+# 5. Likely questions and short answers
 
 **Why is Held-Karp O(n² 2ⁿ)?** There are 2^(n−1) subsets of non-depot stops
 and up to n − 1 possible end stops, so about n·2ⁿ table entries. Each entry
@@ -292,7 +378,7 @@ this document is for.
 **What would you do next?** Travel times, delivery time windows, van
 capacity, a bigger map, and a faster language for the inner loops.
 
-# 5. Weak spots to own before he finds them
+# 6. Weak spots to own before he finds them
 
 * Annealing is slower than exact Held-Karp below about 15 stops (about 70 ms vs
   28 ms at 13 stops). For small jobs you'd just use Held-Karp; heuristics matter
@@ -304,7 +390,7 @@ capacity, a bigger map, and a faster language for the inner loops.
   test set). `python bench/tune_annealing.py` reproduces the tuning.
 * The map is small and the sample landmark coordinates are approximate.
 
-# 6. Numbers to remember
+# 7. Numbers to remember
 
 | | |
 |---|---|
@@ -317,4 +403,4 @@ capacity, a bigger map, and a faster language for the inner loops.
 | mean gap, 6 to 13 stops | greedy 15 to 19%, 2-opt 5 to 10% (11 stops: 10.4%), Or-opt under 3%, annealing about 0% |
 | annealing | optimal 319 of 320, about 70 ms |
 | one-way effect | 2-opt 9.1% real vs 0.3% symmetric |
-| tests | 120 |
+| tests | 123 |

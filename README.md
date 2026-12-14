@@ -1,5 +1,7 @@
 # AI 230 Project 4: Delivery Route Planner
 
+Run: `python -m routeplanner demo`
+
 Capstone for AI 230 Introduction to Algorithms (Fall 2026, LIU Brooklyn).
 
 A courier leaves a depot, drops off parcels at a set of addresses, and comes

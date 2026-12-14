@@ -516,7 +516,33 @@ for x, head, col, lines in (
     text(s, x + 0.35, 1.85, 5.2, 5.0, [(head, 32, col, True)] + [(f"• {t}", 25, NAVY, False) for t in lines],
          space=22)
 
-# 10. AI use and questions
+# 10. the three menu pieces and the three questions
+s = new_slide("Three course algorithms, three answers", (
+    "The three menu pieces: Dijkstra is the graph piece and it is my own code, the heap is the priority "
+    "queue inside it (Python's heapq), and dynamic programming is Held-Karp, which finds the exact best "
+    "order. Nearest neighbor is a greedy algorithm too. Heavy lifting: Dijkstra, because it is the only part "
+    "that touches the real map; every distance and every road on the route comes from it. Ten times bigger "
+    "map: on a street grid ten times bigger, one Dijkstra run took about 11 ms instead of 0.6 ms, a little more "
+    "than linear, which is still instant. Ten times more stops: Held-Karp becomes impossible, so the heuristics take over; at 160 "
+    "stops they still finish in 0.2 seconds. What breaks it: negative road lengths, a stop you can reach "
+    "but not leave, or asking Held-Karp for more than 15 deliveries."))
+for x, head, col, lines in (
+        (0.6, "Menu pieces", GREEN, ["Dijkstra: the graph piece, my own code",
+                                     "Heap: the priority queue inside Dijkstra",
+                                     "Dynamic programming: Held-Karp, exact order",
+                                     "Also greedy: nearest neighbor"]),
+        (6.9, "The three questions", ORANGE, ["Heavy lifting: Dijkstra, it builds every road distance",
+                                              "10x bigger map: about 11 ms per run. 10x stops: heuristics",
+                                              "Breaks on: negative lengths, a one-way dead end"])):
+    box = s.shapes.add_shape(5, Inches(x), Inches(1.6), Inches(5.85), Inches(5.3))   # rounded rectangle
+    box.fill.solid()
+    box.fill.fore_color.rgb = rgb("#f3f5f8")
+    box.line.color.rgb = rgb(col)
+    box.line.width = Pt(2.5)
+    text(s, x + 0.35, 1.85, 5.2, 5.0, [(head, 30, col, True)] + [(f"• {t}", 22, NAVY, False) for t in lines],
+         space=18)
+
+# 11. AI use and questions
 s = new_slide("Use of AI, and questions", (
     "Same disclosure as section 11 of the report. The capstone write-up wasn't on our portal, so I worked "
     "from the syllabus paragraph and went with Claude's suggestion for the project. Claude, an AI assistant "
